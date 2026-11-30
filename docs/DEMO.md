@@ -27,7 +27,7 @@ workstation over SMB, or copy it with `scp`.
    A `python` that opens the Microsoft Store is a stub, not an interpreter; the script checks for
    that and says so.
 4. The first start builds a private environment and loads the demo data. About a minute.
-5. The browser opens at <http://localhost:8080> and asks you to create the first admin. Do it — this
+5. The browser opens at <http://127.0.0.1:8080> and asks you to create the first admin. Do it — this
    is the demo's first beat, not a setup problem.
 
 On Monday, the same double-click starts in a few seconds. Keep the console window open; closing it
@@ -35,13 +35,22 @@ stops the app. No network is used or needed while demoing.
 
 ## If something goes wrong on the day
 
-- **Browser did not open** — go to <http://localhost:8080> yourself.
+- **Browser did not open** — go to <http://127.0.0.1:8080> yourself. Use the numeric address, not
+  `localhost`: the server binds IPv4, and a name that resolves to `::1` first gets refused.
 - **Port 8080 already in use** — close whatever holds it, or change `--port 8080` to `--port 8081` on
-  the last line of the `.bat` and open <http://localhost:8081>.
+  the last line of the `.bat` and open <http://127.0.0.1:8081>.
 - **Setup failed halfway** — delete the `.venv` folder and double-click again; the demo data is
   untouched.
 - **Start over from clean data** — close the window and delete the `data` folder. The next start
   reloads `demo.zip`, which is never modified.
+
+## Showing it to another device
+
+The start script binds `0.0.0.0`, so the meeting room can open the laptop's LAN address — the
+console window prints it under "Other devices". Allow Python through Windows Firewall for Private
+networks when Windows asks, or the other device times out while this laptop works fine. Create the
+administrator account **before** sharing the address: until the first account exists, `/setup` is
+open to whoever reaches it.
 
 ## Other machines
 
