@@ -12,12 +12,27 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licensed"></a>
   <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab" alt="Python 3.11 and 3.12">
+  <img src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-2496ed" alt="Docker amd64 and arm64">
+  <img src="https://img.shields.io/badge/self--hosted-one%20container-2ea44f" alt="Self-hosted, one container">
 </p>
 
-Shelfmark answers four questions in one place: what parts do we have, where are they, do we have
-enough for this board, and what goes in the machine.
+<p align="center">
+  <a href="#private-by-default">Private by default</a> ·
+  <a href="#how-a-board-gets-built">How it works</a> ·
+  <a href="#running-it">Run it</a> ·
+  <a href="docs/USER-GUIDE.md">User guide</a> ·
+  <a href="docs/API.md">API</a>
+</p>
 
 ---
+
+Shelfmark answers four questions in one place: **what parts do we have, where are they, do we
+have enough for this board, and what goes in the machine.**
+
+It runs on your own hardware, from one container, with your data in one file. No account, no
+subscription, no telemetry, and nothing about your designs leaving the building.
+
+![The parts list: search, filters, and on-hand counts in one table](docs/screenshots/parts.png)
 
 ## The problem
 
@@ -34,55 +49,148 @@ The join between them is a spreadsheet that somebody updates after a build, if t
 Then a BOM revision lands, and nobody can say whether the last three boards consumed enough
 resistors to matter.
 
+**What that costs you is time, and it is paid every time.** Every build starts with the same
+hunt: a part you half-remember, a bag you cannot place, a quantity you guess at, a datasheet
+you search for twice because nobody wrote down the link. Then the build is short two lines, and
+the order that would have fixed it went out yesterday.
+
 Shelfmark is that spreadsheet, with a ledger underneath it.
+
+## What you get
+
+| The old way | With Shelfmark |
+| --- | --- |
+| Search the drawers for a part you know you own | Search once by MPN, internal part number, description or package; the row already shows the bin and the count |
+| Read a bag, then type six fields into a spreadsheet | Photograph the bag on your phone; the MPN, quantity, lot, date code and PO arrive filled in |
+| Diff two BOM exports by eye | Import the new CSV and read the added, removed, changed and unchanged lines |
+| Discover the shortfall halfway through a build | The plan names the line, the quantity needed, what is on hand and the shortfall, before anything moves |
+| Guess which reel is cheapest | Price ladders per packaging, totalled at the quantity you are actually buying |
+| Copy coordinates into the pick-and-place by hand | Download a pick list and an OpenPnP board and job file generated from the committed build |
+
+None of that requires a second tool, a browser tab per distributor, or anyone remembering to
+update a sheet afterwards.
 
 ## What it does
 
-**Parts with one identity.** Every part gets an internal part number (`SK-00042` by default). The
-MPN, manufacturer, package, datasheet and images hang off it, and any number of supplier part
-numbers point at it. Manufacturer part numbers are normalised, so `RC0402FR-0710KL` and
-`rc0402fr-0710kl ` are the same part.
+### One identity per part
 
-**Supplier offers and price breaks.** Record what a distributor charges at each quantity, or
-refresh it from DigiKey's Product Information API when credentials are configured, against a daily
-call budget so a refresh loop cannot burn the quota. Money is stored as integer micro-dollars; no
-floating-point pennies.
+Every part gets an internal part number (`SK-00042` by default). The MPN, manufacturer, package,
+datasheet and images hang off it, and any number of supplier part numbers point at it.
+Manufacturer part numbers are normalised, so `RC0402FR-0710KL` and `rc0402fr-0710kl ` are the
+same part.
 
-**BOM import from KiCad.** Drop in the CSV export. Headers are matched by alias (`Ref` /
-`Reference` / `Designator`, and so on), DNP lines are respected, references are expanded, and every
-line is matched to a part by manufacturer part number. A new revision produces a **diff** against
-the previous one: added, removed, changed quantity, changed part. Unmatched and ambiguous lines are
-shown as such, with a resolve action, rather than being quietly dropped.
+### Scan the bag, not the keyboard
 
-**Labels instead of typing.** Photograph a DigiKey or Mouser bag and Shelfmark reads the Data
-Matrix and the linear codes. It finds or creates the part, pulls the MPN, quantity, lot, date code,
-country and purchase order off the label, and records the receipt. Mouser labels that carry no
-manufacturer part number in the 2D symbol are recovered from the linear code; a label whose 2D code
-will not read at all is still prefilled from the bars, and nothing is written until you confirm.
+The stock page carries a **Scan a supplier label** control, and it is a web page — open it on the
+phone already in your pocket. Photograph the DigiKey or Mouser bag and Shelfmark reads the Data
+Matrix and the linear codes: it finds or creates the part, pulls the MPN, quantity, lot, date
+code, country and purchase order off the label, and records the receipt. Mouser labels that carry
+no manufacturer part number in the 2D symbol are recovered from the linear code. A label whose 2D
+code will not read at all is still prefilled from the bars. Nothing is written until you confirm.
 
-**A stock ledger, not a number.** Every quantity change is a recorded move — receive, consume,
-scrap, adjust, move, build — with an actor, a note and a resulting balance. Quantity is derived from
-the moves and can never go negative. Correcting a mistake means recording a correction, which is
-what you want six months later.
+<img src="docs/screenshots/stock-mobile.png" width="360" align="right" alt="The stock page on a phone, with the scan control above the bins">
 
-**Substitutes that are a claim about the board.** Link a part to an equivalent, a form-fit
-alternative, or a different part entirely, with a note that says why. Form-fit links require a note.
-Suggestions are drawn from the same package and value, so a reel of 10 k 0402 can stand in for
-another, and the revision page shows which substitutes would cover a shortage and which would not.
+Scanning on a phone is the difference between a system that gets updated and a system that gets
+abandoned. Reception takes two minutes at the bench, with the bag in one hand, instead of a
+session at the desk that nobody starts.
 
-**Builds.** Plan N boards against a revision and see, line by line, what is short and what could
-cover it. Commit the build and stock is consumed atomically: if any line is short, nothing is
-written and the message names the line, the required quantity and the shortfall. A committed build
-is immutable.
+<br clear="right">
 
-**The OpenPnP handoff.** Download a pick list (part, MPN, package, quantity, bin, substitutes) and
-an OpenPnP board file built from a KiCad position export: one placement per reference, with real
-coordinates, part IDs and rotation, plus a job file that names the board once. It removes the
-copying of coordinates by hand.
+### Prices that include the break you can buy
 
-**Access that suits a bench.** Three roles — viewer, engineer, admin. Humans log in with a
-password and a session; machines use API keys. On first run, if no account exists, the app sends
-you to a setup page to create the first admin.
+Record what a distributor charges at each quantity, or refresh it from DigiKey's Product
+Information API when credentials are configured, against a daily call budget so a refresh loop
+cannot burn the quota. The total column is calculated at the quantity you asked for, so a reel
+with a lower unit price and an MOQ of 3000 does not win the comparison by accident. Money is
+stored as integer micro-dollars; no floating-point pennies.
+
+### BOMs that survive revisions
+
+Drop in the KiCad CSV export. Headers are matched by alias (`Ref` / `Reference` / `Designator`,
+and so on), DNP lines are respected, references are expanded, and every line is matched to a part
+by manufacturer part number. A new revision produces a **diff** against the previous one: added,
+removed, changed quantity, changed part. Unmatched and ambiguous lines are shown as such, with a
+resolve action, rather than being quietly dropped.
+
+That diff is the whole optimisation loop. It tells you what a design change actually costs in
+stock you have already bought.
+
+### A stock ledger, not a number
+
+Every quantity change is a recorded move — receive, consume, scrap, adjust, move, build — with an
+actor, a note and a resulting balance. Quantity is derived from the moves and can never go
+negative. Correcting a mistake means recording a correction, which is what you want six months
+later.
+
+### Substitutes and shortages
+
+Link a part to an equivalent, a form-fit alternative, or a different part entirely, with a note
+that says why. Form-fit links require a note. Suggestions are drawn from the same package and
+value, so a reel of 10 k 0402 can stand in for another, and the revision page shows which
+substitutes would cover a shortage and which would not.
+
+### Builds that cannot half-commit
+
+Plan N boards against a revision and see, line by line, what is short and what could cover it.
+Commit the build and stock is consumed atomically: if any line is short, nothing is written and
+the message names the line, the required quantity and the shortfall. A committed build is
+immutable.
+
+### The OpenPnP handoff
+
+Download a pick list (part, MPN, package, quantity, bin, substitutes) and an OpenPnP board file
+built from a KiCad position export: one placement per reference, with real coordinates, part IDs
+and rotation, plus a job file that names the board once. It removes the copying of coordinates by
+hand.
+
+### Access that suits a bench
+
+Three roles — viewer, engineer, admin. Humans log in with a password and a session; machines use
+API keys. On first run, if no account exists, the app sends you to a setup page to create the
+first admin.
+
+---
+
+<img src="docs/screenshots/part-detail.png" width="620" align="right" alt="A part page showing supplier price ladders, stock by bin, substitutes and assets">
+
+Every part page is the same story in one screen: the identity, the datasheet, the price ladder
+at each packaging, the bins it is sitting in, what it can stand in for, and what can stand in for
+it.
+
+<br clear="right">
+
+---
+
+## Private by default
+
+A BOM is a commercial document. It says what you are building, when, in what quantity, and what
+you paid. For a small company it is closer to a business plan than to a shopping list.
+
+Shelfmark is built on the assumption that it stays on your network.
+
+- **No cloud account and no vendor.** One container and one SQLite file. There is no sign-up, no
+  licence server, no subscription and no seat count.
+- **No telemetry and no analytics.** The page loads nothing from a CDN: no webfonts, no scripts,
+  no tracking pixel. Styling is a local stylesheet, fonts are the system's.
+- **No outbound calls unless you ask for them.** The only network destination in the code is
+  DigiKey's product API, for the optional price refresh, and it stays silent until you configure
+  credentials. Everything else — parts, BOMs, stock, builds, exports — works with the internet
+  unplugged.
+- **Your backups are yours.** `shelfmark export` writes a zip with a manifest and a SHA-256 of the
+  data; `shelfmark restore` verifies before it commits anything. There is no hosted copy to
+  request, and nothing to delete from somebody's bucket.
+- **Hardened by default.** The container runs as a non-root user (uid 10001) with a read-only root
+  filesystem and one writable volume, `/data`.
+- **Auth on, off by accident never.** Sessions are server-side tokens, stored only as SHA-256
+  hashes; logging out deletes the row, so the cookie is worthless afterwards. API keys are stored
+  the same way — the plaintext exists once, when it is issued. `SHELFMARK_AUTH=none` is refused
+  outright when `SHELFMARK_ENV=production`.
+- **Rate limited.** 600 requests per minute per API key by default, configurable, with a limiter
+  that returns `429` rather than falling over.
+
+That is the whole threat model: a single trusted network, one administrator who owns the box, and
+no third party in the loop. If you need multi-tenant or internet-facing, put it behind your own
+reverse proxy and an identity provider — it is a normal FastAPI app and it behaves like one.
 
 ## How a board gets built
 
@@ -148,12 +256,17 @@ distributors, and boards coming out of KiCad. That narrowness is why a BOM revis
 and a pick-and-place job are three clicks apart instead of three integrations.
 
 **Distributor BOM tools** price a design. They do not know what is already in your drawers, what
-you paid last time, or that a substitute arrived in a different package.
+you paid last time, or that a substitute arrived in a different package. They also want your
+design on their servers.
+
+**Hosted inventory SaaS** will do some of this for a monthly fee, and in exchange your BOM, your
+costs and your supplier list live in somebody else's database under somebody else's terms.
+Shelfmark is one container you can run on a NAS you already own, and back up to a disk you can
+hold.
 
 **One container, one file.** SQLite, no external services, no queue, no Redis, no Postgres. A backup
 is one zip: `shelfmark export --out parts.zip`, and `shelfmark restore parts.zip` on an empty
-instance brings it all back. The container runs read-only with a single writable volume, as a
-non-root user.
+instance brings it all back.
 
 ## Status
 
@@ -181,6 +294,8 @@ beyond storing the PO number from a label. No multi-tenant or multi-warehouse mo
 board file references parts by internal part number; OpenPnP still needs its own part definitions
 for nozzle and feeder setup, which the pick list is there to help you create.
 
+Ordering — turning a build's shortfall into a supplier cart — is the next milestone.
+
 ## Running it
 
 ### Container
@@ -193,7 +308,8 @@ Then open <http://localhost:8080>. With no accounts yet, you are sent to `/setup
 first administrator.
 
 Data lives in the `shelfmark-data` volume (`/data` inside the container): the SQLite database and
-the asset directory.
+the asset directory. The compose file already runs the container read-only with a single writable
+volume.
 
 ### Backup and restore
 
