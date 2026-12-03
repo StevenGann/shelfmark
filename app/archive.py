@@ -42,6 +42,8 @@ TABLES: tuple[str, ...] = (
     "project",
     "bom_revision",
     "bom_line",
+    "assembly_revision",
+    "assembly_line",
     "build",
     "build_line",
     "stock_item",

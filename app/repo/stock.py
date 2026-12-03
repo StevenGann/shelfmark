@@ -90,6 +90,18 @@ def apply_move(
     location = collapse_location(location)
     if not location:
         raise ValueError("location is required")
+
+    # Never block an action for obsolescence: a receipt against a retired part
+    # is permitted, flagged, and the note becomes the reason (or a placeholder
+    # so the gap is a fact on the record rather than a blank nobody notices).
+    obsolete_part = 0
+    if kind == "receive":
+        part = conn.execute("SELECT design_status FROM part WHERE id = ?", (part_id,)).fetchone()
+        if part is not None and part["design_status"] in ("obsolete", "do-not-use"):
+            obsolete_part = 1
+            if not note or not note.strip():
+                note = "(no reason given)"
+
     norm = location_norm(location)
     now = _utc_now()
 
@@ -126,15 +138,18 @@ def apply_move(
 
     conn.execute(
         "INSERT INTO stock_move "
-        "(stock_item_id, kind, delta, resulting_quantity, note, actor, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (item_id, kind, delta, resulting, note, actor, now),
+        "(stock_item_id, kind, delta, resulting_quantity, note, actor, created_at, "
+        "obsolete_part) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (item_id, kind, delta, resulting, note, actor, now, obsolete_part),
     )
     conn.execute(
         "UPDATE stock_item SET quantity = ?, updated_at = ? WHERE id = ?",
         (resulting, now, item_id),
     )
-    return _item(conn, item_id)
+    item = _item(conn, item_id)
+    item["obsolete"] = obsolete_part == 1
+    return item
 
 
 def record_move(

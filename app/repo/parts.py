@@ -145,6 +145,7 @@ def list_parts(
     q: str,
     category: str | None = None,
     package: str | None = None,
+    status: str | None = None,
     limit: int = 50,
     offset: int = 0,
     sort: str | None = None,
@@ -164,6 +165,9 @@ def list_parts(
     if package is not None:
         clauses.append("p.package = ?")
         params.append(package)
+    if status is not None:
+        clauses.append("p.design_status = ?")
+        params.append(status)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
 
     total = conn.execute(
@@ -257,3 +261,11 @@ def update_part(conn: sqlite3.Connection, ipn: str, **fields: object) -> dict | 
 def count_parts(conn: sqlite3.Connection) -> int:
     row = conn.execute("SELECT count(*) AS n FROM part").fetchone()
     return int(row["n"])
+
+
+def count_by_status(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT design_status, count(*) AS n FROM part GROUP BY design_status "
+        "ORDER BY design_status"
+    ).fetchall()
+    return [{"status": row["design_status"], "count": int(row["n"])} for row in rows]

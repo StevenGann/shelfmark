@@ -383,6 +383,49 @@ you use to create those parts, and the board file is what stops you typing coord
 multi-board build names the board once; OpenPnP's board count sets the rest, because where the
 other boards sit is your panel, not Shelfmark's.
 
+## Retiring a part
+
+A part's **Design status** says whether it is still a part you should buy. Four statuses exist:
+`active`, `nrnd` (not recommended for new designs), `obsolete`, and `do-not-use`. To retire a
+part, open its page and tick the **Obsolete — retired, never restocked, never used in new
+designs** checkbox in the **Edit** panel (or choose `obsolete` from the status list when creating
+a part). The page shows what the current status means in one line.
+
+Retiring a part never blocks anything. The rule is: flag it, and document who did it and why.
+
+- **A receipt is still accepted.** When you receive an `obsolete` or `do-not-use` part, the move
+  is recorded with a flag, and the note becomes the reason. If you leave the note empty, it is
+  stored as `(no reason given)`, so the gap is a fact on the record rather than a blank. The stock
+  form shows a quiet line saying the receipt will be recorded as deliberate, and relabels the note
+  **Why (optional)**. You can still consume, scrap, move and count a retired part until its stock
+  is gone.
+- **A new design is still accepted.** Importing a BOM whose lines match a retired part creates the
+  revision normally, and the revision page and the build page list every affected line. `imported_by`
+  records who; the warning is computed from the lines, so it cannot go stale.
+
+Nothing is retroactive: an existing revision that contains a retired part still builds, because
+the stock is real and the boards are wanted.
+
+## Keeping a parts list (assemblies)
+
+An assembly is an ordinary part that also has a parts list: the bare board is a part, the
+components are parts, and the finished board is a part too. To turn a part into an assembly, open
+its page and use **Add a parts list**: give the list a label (such as `A` or `B`) and list each
+component with its IPN, how many one assembly needs, and optional reference designators like
+`R1,R2`.
+
+Parts lists are append-only. To change one, add a new revision with a new label; the old revision
+stays readable. A component may itself be an assembly, and the **What one unit needs** panel
+recurses through the nesting to show the leaf parts. A part may never contain itself, directly or
+through any chain; an obsolete component is allowed and the line shows its status.
+
+To make assemblies, use the **Build** form on the assembly's page: enter how many to make, where
+the finished part should land, and an optional note. Building consumes the direct components and
+produces the assembly in one step that either completes or changes nothing; if a component runs
+short the build is refused, names the component, what it needs and what is on hand, and leaves
+stock untouched. A component that is itself an assembly is treated as ordinary stock, not
+exploded. Building a retired assembly is allowed and its production is flagged.
+
 ## Enrichment and prices
 
 Both exist and are optional.

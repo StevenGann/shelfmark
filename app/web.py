@@ -22,6 +22,7 @@ from .packages import normalise_package
 from .positions import PositionError, parse_positions
 from .ratelimit import allow
 from .ratelimit import reset as reset_rate
+from .repo import assemblies as assemblies_repo
 from .repo import boms as boms_repo
 from .repo import builds as builds_repo
 from .repo import catalog
@@ -29,6 +30,7 @@ from .repo import offers as offers_repo
 from .repo import parts as repo
 from .repo import stock as stock_repo
 from .repo import substitutes as subs_repo
+from .repo.assemblies import AssemblyCycle, AssemblyError, AssemblyShortage, DuplicateLine
 from .repo.boms import DuplicateProjectError, DuplicateRevisionError
 from .repo.builds import (
     BuildNotFound,
@@ -472,6 +474,7 @@ def index(
     q: str = "",
     category: str = "",
     package: str = "",
+    status: str = "",
     page: int = 1,
     sort: str = "",
 ):
@@ -481,6 +484,7 @@ def index(
         q=q,
         category=category or None,
         package=package or None,
+        status=status or None,
         limit=PAGE_SIZE,
         offset=(page - 1) * PAGE_SIZE,
         sort=sort or None,
@@ -498,11 +502,14 @@ def index(
             "q": q,
             "category": category,
             "package": package,
+            "status": status,
             "page": page,
             "total_pages": total_pages,
             "sort": sort,
             "categories": _categories(conn),
             "packages": _packages(conn),
+            "statuses": DESIGN_STATUSES,
+            "status_counts": repo.count_by_status(conn),
         },
     )
 
@@ -650,6 +657,34 @@ async def substitute_remove(ipn: str, request: Request, conn: Conn):
     return RedirectResponse(f"/parts/{ipn}#substitutes", status_code=303)
 
 
+STATUS_DESCRIPTIONS = {
+    "active": "In production; may be restocked and used in new designs.",
+    "nrnd": "Not recommended for new designs; existing stock is still usable.",
+    "obsolete": "Retired — never restocked, never used in new designs.",
+    "do-not-use": "Do not use; stock should not be received.",
+}
+
+
+def _status_description(status: str) -> str:
+    return STATUS_DESCRIPTIONS.get(status, "")
+
+
+def _assembly_context(conn: sqlite3.Connection, part_id: int) -> dict[str, Any]:
+    revisions = assemblies_repo.list_revisions(conn, part_id)
+    current = revisions[0] if revisions else None
+    explosion = None
+    if current is not None:
+        try:
+            explosion = assemblies_repo.explode(conn, part_id, 1)
+        except AssemblyError:
+            explosion = None
+    return {
+        "assembly": current,
+        "assembly_revisions": revisions,
+        "explosion": explosion,
+    }
+
+
 def _part_detail_context(
     conn: sqlite3.Connection, part: dict[str, Any], quantity: int = 1
 ) -> dict[str, Any]:
@@ -689,6 +724,8 @@ def _part_detail_context(
         "quantity": quantity,
         "distributors": catalog.list_distributors(conn),
         "fetched_note": _fetched_note(fetched_row["latest"] if fetched_row else None),
+        "status_description": _status_description(part["design_status"]),
+        **_assembly_context(conn, int(part["id"])),
     }
 
 
@@ -706,6 +743,95 @@ async def part_update(ipn: str, request: Request, conn: Conn):
         return _render(request, "detail.html", context)
     assert part is not None
     return RedirectResponse(f"/parts/{part['ipn']}", status_code=303)
+
+
+def _assembly_error_context(
+    request: Request,
+    conn: sqlite3.Connection,
+    part: dict[str, Any],
+    message: str,
+    status_code: int = 409,
+):
+    context = _part_detail_context(conn, part)
+    context["assembly_error"] = message
+    return _render(request, "detail.html", context, status_code=status_code)
+
+
+@router.post("/parts/{ipn}/assembly", dependencies=[Depends(_require_session("engineer"))])
+async def assembly_create(ipn: str, request: Request, conn: Conn):
+    part = repo.get_part(conn, ipn)
+    if part is None:
+        raise HTTPException(status_code=404, detail="not found")
+    form = await request.form()
+    label = str(form.get("label") or "").strip()
+    note = str(form.get("note") or "").strip() or None
+
+    lines: list[dict[str, Any]] = []
+    raw_ips = form.getlist("component_ipn")
+    raw_quantities = form.getlist("quantity")
+    raw_refdes_list = form.getlist("refdes")
+    for component_ipn, raw_quantity, raw_refdes in zip(
+        raw_ips, raw_quantities, raw_refdes_list, strict=False
+    ):
+        component_ipn = str(component_ipn).strip()
+        if not component_ipn:
+            continue
+        try:
+            quantity = int(str(raw_quantity).strip())
+        except ValueError:
+            quantity = 0
+        refdes = str(raw_refdes).strip() or None
+        component = repo.get_part(conn, component_ipn)
+        if component is None:
+            return _assembly_error_context(
+                request, conn, part, f"No part with IPN {component_ipn}.", status_code=400
+            )
+        lines.append({"component_id": int(component["id"]), "quantity": quantity, "refdes": refdes})
+
+    try:
+        assemblies_repo.create_revision(
+            conn,
+            part_id=int(part["id"]),
+            label=label,
+            note=note,
+            created_by=_actor_from_session(request),
+            lines=lines,
+        )
+    except (AssemblyCycle, DuplicateLine) as exc:
+        return _assembly_error_context(request, conn, part, str(exc), status_code=409)
+    except ValueError as exc:
+        return _assembly_error_context(request, conn, part, str(exc), status_code=400)
+    return RedirectResponse(f"/parts/{ipn}#assembly", status_code=303)
+
+
+@router.post("/parts/{ipn}/assembly/build", dependencies=[Depends(_require_session("engineer"))])
+async def assembly_build(ipn: str, request: Request, conn: Conn):
+    part = repo.get_part(conn, ipn)
+    if part is None:
+        raise HTTPException(status_code=404, detail="not found")
+    form = await request.form()
+    try:
+        quantity = int(str(form.get("quantity") or "").strip())
+    except ValueError:
+        quantity = 0
+    location = str(form.get("location") or "").strip()
+    note = str(form.get("note") or "").strip() or None
+    try:
+        assemblies_repo.build_assembly(
+            conn,
+            int(part["id"]),
+            quantity,
+            location,
+            note,
+            _actor_from_session(request),
+        )
+    except AssemblyShortage as exc:
+        return _assembly_error_context(request, conn, part, str(exc), status_code=409)
+    except ValueError as exc:
+        return _assembly_error_context(request, conn, part, str(exc), status_code=400)
+    except assemblies_repo.AssemblyError as exc:
+        return _assembly_error_context(request, conn, part, str(exc), status_code=409)
+    return RedirectResponse(f"/parts/{ipn}#assembly", status_code=303)
 
 
 def _stock_error_context(
@@ -1251,12 +1377,17 @@ def _revision_context(
     assert revision is not None
     project = boms_repo.get_project(conn, revision["project_id"])
     lines = boms_repo.get_lines(conn, revision_id)
+    obsolete_parts: list[dict[str, Any]] = []
     for line in lines:
         line["shortfall"] = (
             subs_repo.shortfall(conn, int(line["part_id"]), int(line["quantity"]))
             if line["part_id"] is not None
             else None
         )
+        if line["part_id"] is not None:
+            part = repo.get_part_by_id(conn, int(line["part_id"]))
+            if part is not None and part["design_status"] in ("obsolete", "do-not-use"):
+                obsolete_parts.append({"ipn": part["ipn"], "design_status": part["design_status"]})
     placements = builds_repo.get_placements(conn, revision_id)
     return {
         "revision": revision,
@@ -1264,6 +1395,7 @@ def _revision_context(
         "lines": lines,
         "placements": placements,
         "has_positions": bool(placements),
+        "obsolete_parts": obsolete_parts,
         "error": error,
         "positions_error": positions_error,
         "builds": builds_repo.list_revision_builds(conn, revision_id),
@@ -1327,6 +1459,8 @@ def _build_context(
     assert revision is not None
     project = boms_repo.get_project(conn, int(revision["project_id"]))
     placements = builds_repo.get_placements(conn, int(revision["id"]))
+    revision_lines = boms_repo.get_lines(conn, int(revision["id"]))
+    obsolete_parts = boms_repo.obsolete_matches(conn, revision_lines)
     return {
         "build": build,
         "revision": revision,
@@ -1334,6 +1468,7 @@ def _build_context(
         "has_positions": bool(placements),
         "positions_count": len(placements),
         "multi_board": int(build["boards"]) > 1,
+        "obsolete_parts": obsolete_parts,
         "error": error,
     }
 
@@ -1626,7 +1761,18 @@ def _create_or_update(
     description = values.get("description") or None
     category = values.get("category") or None
     notes = values.get("notes") or None
-    design_status = values.get("design_status") or "active"
+
+    # The checkbox is a view of design_status: ticking sets obsolete, clearing
+    # sets active. nrnd and do-not-use stay on the select, so an unchecked box
+    # plus a select value of "obsolete" means "no longer obsolete". The edit
+    # form is the only one that carries the checkbox; the new-part form keeps
+    # the select as the source of truth, so "obsolete" there stays obsolete.
+    if values.get("obsolete"):
+        design_status = "obsolete"
+    else:
+        design_status = values.get("design_status") or "active"
+        if ipn is not None and design_status == "obsolete":
+            design_status = "active"
 
     if not mpn:
         return None, "MPN is required."

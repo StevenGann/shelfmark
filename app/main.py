@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, auth, db, enrich
+from .assemblies_api import router as assemblies_api_router
 from .boms_api import router as boms_api_router
 from .builds_api import router as builds_api_router
 from .config import settings
@@ -109,6 +110,7 @@ async def rate_limit(request: Request, call_next) -> Response:
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(parts_api_router)
+app.include_router(assemblies_api_router)
 app.include_router(stock_api_router)
 app.include_router(boms_api_router)
 app.include_router(builds_api_router)

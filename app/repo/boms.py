@@ -157,6 +157,24 @@ def get_revision(conn: sqlite3.Connection, revision_id: int) -> dict | None:
     return None if row is None else _row_to_revision(row)
 
 
+def obsolete_matches(conn: sqlite3.Connection, lines: list[dict]) -> list[dict]:
+    """The matched lines whose part is ``obsolete`` or ``do-not-use``."""
+    out: list[dict] = []
+    for line in lines:
+        if line["part_id"] is None:
+            continue
+        part = parts_repo.get_part_by_id(conn, int(line["part_id"]))
+        if part is not None and part["design_status"] in ("obsolete", "do-not-use"):
+            out.append(
+                {
+                    "ipn": part["ipn"],
+                    "design_status": part["design_status"],
+                    "mpn": line["mpn"],
+                }
+            )
+    return out
+
+
 def list_revisions(conn: sqlite3.Connection, project_id: int) -> list[dict]:
     rows = conn.execute(
         "SELECT * FROM bom_revision WHERE project_id = ? ORDER BY id DESC", (project_id,)
@@ -210,6 +228,10 @@ def create_revision(
     ``lines`` are the dicts produced by :func:`match_lines`; the optional
     ``package_update`` on a matched line is applied to the part here, inside the
     same transaction, so a failure rolls back the footprint change too.
+
+    A revision whose matched lines include retired parts is still created; the
+    flag is computed from the lines at render time, not stored where it can go
+    stale.
     """
     label = label.strip()
     if not label:
@@ -649,12 +671,15 @@ def import_bom(
     if newest is not None:
         previous_summary = {"label": newest["label"], "imported_at": newest["imported_at"]}
 
+    obsolete_lines = obsolete_matches(conn, lines)
+
     if dry_run:
         return {
             "dry_run": True,
             "revision_id": None,
             "revision": {"label": label, "line_count": line_count, "imported_at": None},
             "previous": previous_summary,
+            "obsolete_lines": obsolete_lines,
             **diff_result,
         }
 
@@ -701,5 +726,6 @@ def import_bom(
             "imported_at": revision["imported_at"],
         },
         "previous": previous_summary,
+        "obsolete_lines": obsolete_lines,
         **diff_result,
     }

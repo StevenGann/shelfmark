@@ -18,6 +18,14 @@
 
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 
+{% if obsolete_parts %}
+<div class="notice" role="alert">
+  This revision uses retired parts:
+  {% for p in obsolete_parts %}{{ p.ipn }} ({{ p.design_status }}){% if not loop.last %}, {% endif %}{% endfor %}.
+  The build will still commit from existing stock.
+</div>
+{% endif %}
+
 {% if multi_board %}
 <p class="notice">Placements describe one board; OpenPnP's board count sets the rest.</p>
 {% endif %}

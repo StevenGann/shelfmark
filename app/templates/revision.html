@@ -12,6 +12,14 @@
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 {% if positions_error %}<div class="error" role="alert">{{ positions_error }}</div>{% endif %}
 
+{% if obsolete_parts %}
+<div class="notice" role="alert">
+  This revision uses retired parts:
+  {% for p in obsolete_parts %}{{ p.ipn }} ({{ p.design_status }}){% if not loop.last %}, {% endif %}{% endfor %}.
+  It can still be built from existing stock, but it is not a new design.
+</div>
+{% endif %}
+
 <div class="stack">
   <div class="two-col">
     <section class="card">

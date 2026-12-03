@@ -30,6 +30,8 @@ def reset_db():
     try:
         conn.execute("DELETE FROM user_session")
         conn.execute("DELETE FROM app_user")
+        conn.execute("DELETE FROM assembly_line")
+        conn.execute("DELETE FROM assembly_revision")
         conn.execute("DELETE FROM part")
         conn.execute("DELETE FROM bom_line")
         conn.execute("DELETE FROM bom_revision")

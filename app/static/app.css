@@ -790,6 +790,23 @@ th.num {
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
+.status-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.status-counts a {
+  text-decoration: none;
+}
+
+.status-description {
+  display: block;
+  color: var(--fg-muted);
+  font-size: var(--fs-sm);
+}
+
 .best-tag {
   font-size: var(--fs-xs);
   font-weight: 600;

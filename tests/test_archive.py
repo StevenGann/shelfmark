@@ -10,6 +10,7 @@ import pytest
 
 from app import archive, db
 from app.config import settings
+from app.repo import assemblies as assemblies_repo
 from app.repo import boms as boms_repo
 from app.repo import parts as parts_repo
 from app.repo import stock as stock_repo
@@ -69,6 +70,40 @@ def test_export_then_restore_into_second_directory_matches_every_table(monkeypat
         archive.restore_bundle(bundle, conn)
         assert _table_counts(conn) == manifest["counts"]
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()
+
+
+def test_assembly_survives_the_round_trip(monkeypatch, tmp_path):
+    conn = db.connect()
+    try:
+        board = parts_repo.create_part(conn, mpn="ASSY-BOARD-A", manufacturer="Smoke Labs")
+        resistor = parts_repo.create_part(conn, mpn="RC0402FR-0710KL", manufacturer="Yageo")
+        assemblies_repo.create_revision(
+            conn,
+            part_id=int(board["id"]),
+            label="A",
+            note="round trip",
+            created_by="test",
+            lines=[{"component_id": int(resistor["id"]), "quantity": 4, "refdes": "R1-R4"}],
+        )
+    finally:
+        conn.close()
+
+    src_conn = db.connect()
+    try:
+        bundle = tmp_path / "bundle.zip"
+        manifest = archive.export_bundle(bundle, src_conn)
+    finally:
+        src_conn.close()
+
+    conn = _second_instance(monkeypatch, tmp_path)
+    try:
+        archive.restore_bundle(bundle, conn)
+        assert _table_counts(conn) == manifest["counts"]
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        rows = conn.execute("SELECT quantity, refdes FROM assembly_line").fetchall()
+        assert [(r["quantity"], r["refdes"]) for r in rows] == [(4, "R1-R4")]
     finally:
         conn.close()
 

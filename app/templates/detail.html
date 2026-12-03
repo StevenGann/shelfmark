@@ -5,6 +5,7 @@
   <h1>{{ part.ipn }}</h1>
   <span class="status status-{{ part.design_status }}">{{ part.design_status }}</span>
   <span class="sub">{{ part.mpn }} · {{ part.manufacturer }}</span>
+  <span class="status-description">{{ status_description }}</span>
   <div class="page-actions">
     <a class="button ghost" href="/">Back to parts</a>
   </div>
@@ -198,6 +199,10 @@
     </div>
     {% if stock_error %}<div class="error" role="alert">{{ stock_error }}</div>{% endif %}
 
+    {% if part.design_status in ['obsolete', 'do-not-use'] %}
+    <p class="muted" style="margin:0 0 0.6rem">This part is {{ part.design_status }}. The receipt will be recorded as deliberate.</p>
+    {% endif %}
+
     <form method="post" action="/parts/{{ part.ipn }}/stock" class="stock-form stock-new">
       <label>Location
         <input type="text" name="location" list="locations" placeholder="e.g. Drawer A" required>
@@ -205,7 +210,7 @@
       <label>Quantity
         <input type="number" name="quantity" min="0" inputmode="numeric" placeholder="How many" required>
       </label>
-      <label>Note
+      <label>{% if part.design_status in ['obsolete', 'do-not-use'] %}Why (optional){% else %}Note{% endif %}
         <input type="text" name="note" placeholder="Optional">
       </label>
       <div class="stock-buttons">
@@ -258,6 +263,120 @@
       <option value="{{ loc.location }}"></option>
       {% endfor %}
     </datalist>
+  </section>
+
+  <section class="card" id="assembly">
+    <div class="card-head">
+      <h2>Assembly</h2>
+      {% if assembly %}<span class="muted">Revision {{ assembly.label }}</span>{% endif %}
+    </div>
+    {% if assembly_error %}<div class="error" role="alert">{{ assembly_error }}</div>{% endif %}
+
+    {% if assembly %}
+    <table class="parts-table">
+      <thead>
+        <tr><th>Component</th><th>MPN</th><th class="num">Qty</th><th>Designators</th></tr>
+      </thead>
+      <tbody>
+        {% for line in assembly.lines %}
+        <tr>
+          <td><a class="ipn" href="/parts/{{ line.component_ipn }}">{{ line.component_ipn }}</a>
+            {% if line.component_design_status in ['obsolete', 'do-not-use'] %}
+            <span class="status status-{{ line.component_design_status }}">{{ line.component_design_status }}</span>
+            {% endif %}
+          </td>
+          <td class="mpn">{{ line.component_mpn }}</td>
+          <td class="num">{{ line.quantity }}</td>
+          <td>{{ line.refdes or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3 style="margin:1.25rem 0 0.5rem">Build</h3>
+    <form method="post" action="/parts/{{ part.ipn }}/assembly/build" class="stock-form stock-new">
+      <label>Quantity
+        <input type="number" name="quantity" min="1" value="1" inputmode="numeric" required>
+      </label>
+      <label>Location
+        <input type="text" name="location" list="locations" placeholder="Where the finished part goes" required>
+      </label>
+      <label>Note
+        <input type="text" name="note" placeholder="Optional">
+      </label>
+      <div class="stock-buttons">
+        <button type="submit" class="primary">Build</button>
+      </div>
+    </form>
+
+    {% if explosion and explosion.leaves %}
+    <details class="offer-add">
+      <summary>What one unit needs</summary>
+      <table class="parts-table">
+        <thead>
+          <tr><th>IPN</th><th>MPN</th><th class="num">Qty</th></tr>
+        </thead>
+        <tbody>
+          {% for leaf in explosion.leaves %}
+          <tr>
+            <td><a class="ipn" href="/parts/{{ leaf.ipn }}">{{ leaf.ipn }}</a></td>
+            <td class="mpn">{{ leaf.mpn }}</td>
+            <td class="num">{{ leaf.quantity }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+
+    <details class="offer-add">
+      <summary>Add a new revision (append-only)</summary>
+      <form method="post" action="/parts/{{ part.ipn }}/assembly" class="offer-form">
+        <label>Label
+          <input name="label" placeholder="A, B, …" required>
+        </label>
+        <label>Note
+          <input name="note" placeholder="Optional">
+        </label>
+        <fieldset class="break-rows">
+          <legend>Component lines</legend>
+          {% for i in range(4) %}
+          <div class="break-row">
+            <input type="text" name="component_ipn" placeholder="Component IPN">
+            <input type="number" name="quantity" min="1" inputmode="numeric" placeholder="qty">
+            <input type="text" name="refdes" placeholder="R1,R2">
+          </div>
+          {% endfor %}
+        </fieldset>
+        <button type="submit" class="primary">Add revision</button>
+      </form>
+    </details>
+
+    {% else %}
+    <p class="muted" style="margin:0 0 0.75rem">This part is not an assembly yet. Add a parts list to make it one.</p>
+    <details class="offer-add" open>
+      <summary>Add a parts list</summary>
+      <form method="post" action="/parts/{{ part.ipn }}/assembly" class="offer-form">
+        <label>Label
+          <input name="label" placeholder="A, B, …" required>
+        </label>
+        <label>Note
+          <input name="note" placeholder="Optional">
+        </label>
+        <fieldset class="break-rows">
+          <legend>Components</legend>
+          {% for i in range(4) %}
+          <div class="break-row">
+            <input type="text" name="component_ipn" placeholder="Component IPN">
+            <input type="number" name="quantity" min="1" inputmode="numeric" placeholder="qty">
+            <input type="text" name="refdes" placeholder="R1,R2">
+          </div>
+          {% endfor %}
+        </fieldset>
+        <button type="submit" class="primary">Add parts list</button>
+      </form>
+    </details>
+    {% endif %}
   </section>
 
   <section class="card" id="substitutes">
@@ -425,6 +544,10 @@
           <option value="{{ s }}" {% if form.get('design_status', part.design_status) == s %}selected{% endif %}>{{ s }}</option>
           {% endfor %}
         </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="obsolete" {% if part.design_status == 'obsolete' %}checked{% endif %}>
+        Obsolete — retired, never restocked, never used in new designs
       </label>
       <div class="actions">
         <button type="submit" class="primary">Save changes</button>

@@ -104,6 +104,8 @@ async def import_bom(project_id: int, request: Request, conn: Conn, key: Enginee
         ) from e
     except BomError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
 
 @router.get("/api/revisions/{revision_id}", dependencies=[Depends(auth.require("viewer"))])
@@ -111,7 +113,12 @@ def get_revision(revision_id: int, conn: Conn) -> dict:
     revision = repo.get_revision(conn, revision_id)
     if revision is None:
         raise HTTPException(status_code=404, detail="revision not found")
-    return {"revision": revision, "lines": repo.get_lines(conn, revision_id)}
+    lines = repo.get_lines(conn, revision_id)
+    return {
+        "revision": revision,
+        "lines": lines,
+        "obsolete_lines": repo.obsolete_matches(conn, lines),
+    }
 
 
 @router.get("/api/revisions/{revision_id}/diff", dependencies=[Depends(auth.require("viewer"))])

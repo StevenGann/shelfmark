@@ -168,7 +168,10 @@ Engineer. JSON body:
 `kind` is one of `receive`, `consume`, `adjust`, `scrap`, `build`. For `receive` the quantity is a
 positive count to add; for `consume`/`scrap`/`build` a positive count to remove; for `adjust` it
 is the counted total, not a delta. `quantity` must be >= 0. Returns `201` with the updated stock
-item (id, part_id, location, location_norm, quantity, created_at, updated_at). Errors: `404`,
+item (id, part_id, location, location_norm, quantity, created_at, updated_at) plus an `obsolete`
+flag that is `true` when the move was a receipt against a part whose `design_status` is
+`obsolete` or `do-not-use`. Obsolescence never blocks: a receipt against a retired part succeeds
+and is flagged, and if the note is empty it is stored as `(no reason given)`. Errors: `404`,
 `409` when the move would take a location below zero, `422` on a bad quantity or kind.
 
 ### `GET /api/stock`
@@ -241,7 +244,9 @@ Errors: `404`.
 
 Engineer. `multipart/form-data` with `file` (the CSV), `label` (required), `note` (optional), and
 `dry_run` (optional; set `1`/`true`/`yes`/`on` in the form or query string to parse without
-writing). Returns `201`. The response is the diff shape:
+writing). Returns `201`. A revision that matches retired parts is created normally; the response
+is the diff shape, with an `obsolete_lines` array naming any matched part whose `design_status` is
+`obsolete` or `do-not-use`:
 
 ```json
 {
@@ -267,15 +272,16 @@ writing). Returns `201`. The response is the diff shape:
 
 On a `dry_run` the response has `"dry_run": true` and `"revision_id": null`. Errors: `404`
 (unknown project), `422` (`file is required`, `label is required`, a BOM parse error, or a
-no-MPN-column error `{"error": "no MPN column", "headers": [...]}`), `409`
-`{"revision_id": 5}` when a byte-identical file was already imported.
+no-MPN-column error `{"error": "no MPN column", "headers": [...]}`), `409` `{"revision_id": 5}`
+when a byte-identical file was already imported. Matching a retired part is never an error.
 
 ### `GET /api/revisions/{revision_id}`
 
-Response `{"revision": {...}, "lines": [...]}`. Each line carries `id`, `revision_id`, `part_id`,
-`ipn` (when matched), `mpn`, `mpn_norm`, `manufacturer`, `manufacturer_norm`, `description`,
-`value`, `footprint`, `package`, `quantity`, `references`, `dnp`, `match_status`, `match_note`,
-`created_at`. Errors: `404`.
+Response `{"revision": {...}, "lines": [...], "obsolete_lines": [...]}`. Each line carries `id`,
+`revision_id`, `part_id`, `ipn` (when matched), `mpn`, `mpn_norm`, `manufacturer`,
+`manufacturer_norm`, `description`, `value`, `footprint`, `package`, `quantity`, `references`,
+`dnp`, `match_status`, `match_note`, `created_at`. `obsolete_lines` lists the matched lines whose
+part is retired. Errors: `404`.
 
 ### `GET /api/revisions/{revision_id}/diff`
 
@@ -358,6 +364,92 @@ header with the number of placements that had no matching line. Errors: `404`, `
 ### `GET /api/builds/{build_id}/job.xml`
 
 Viewer. Returns `application/xml` (an OpenPnP job file naming the board once). Errors: `404`.
+
+## Assemblies
+
+No shared prefix. Reads require `viewer`; writes require `engineer`. An assembly is a part that
+has `assembly_revision` rows; each revision is an append-only list of `(component, quantity,
+refdes)` lines, and the current revision is the one with the highest `id`.
+
+### `GET /api/parts/{ipn}/assembly`
+
+Viewer. Returns the assembly, its revision history and the current revision's lines:
+
+```json
+{
+  "ipn": "SK-00042",
+  "current_revision": { "revision": "object" },
+  "revisions": [ { "revision": "object" } ]
+}
+```
+
+A revision carries `id`, `part_id`, `label`, `note`, `created_by`, `created_at`, and a `lines`
+array. Each line carries `id`, `revision_id`, `component_id`, `component_ipn`, `component_mpn`,
+`component_design_status`, `quantity`, `refdes`, `note` and `created_at`. A line naming a retired
+component is created normally and carries its status in `component_design_status`. Errors: `404`.
+
+### `POST /api/parts/{ipn}/assembly`
+
+Engineer. JSON body:
+
+```json
+{
+  "label": "B",
+  "note": "second pass",
+  "lines": [
+    { "component_ipn": "SK-00010", "quantity": 2, "refdes": "R1,R2" },
+    { "component_ipn": "SK-00011", "quantity": 1 }
+  ]
+}
+```
+
+`label` is required; each line needs a `component_ipn`, a positive integer `quantity`, and an
+optional `refdes`. Creating the revision stores its lines and returns `201` with the new revision.
+Errors: `404` (unknown part or unknown component IPN), `422` (empty label, no lines, or a
+non-positive quantity), `409` `{"code": "assembly_cycle", "message": "..."}` when a line would
+make the part contain itself, and `409` `{"code": "duplicate_line", "message": "..."}` when the
+same component appears twice with the same designator. A retired component is never an error.
+
+### `GET /api/parts/{ipn}/assembly/explode`
+
+Viewer. Query parameter `quantity` (integer >= 1, default 1). Returns the leaf parts that many
+units need, recursing through nested assemblies (a part with no assembly revision is itself a
+leaf):
+
+```json
+{
+  "leaves": [
+    { "ipn": "SK-00010", "mpn": "RC0402FR-0710KL", "quantity": 7 },
+    { "ipn": "SK-00011", "mpn": "GRM155R71C104KA88D", "quantity": 3 }
+  ]
+}
+```
+
+Writes nothing. Errors: `404`, `422` (quantity < 1), `409` `{"code": "assembly_cycle", ...}`
+when the nesting exceeds 16 levels.
+
+### `POST /api/parts/{ipn}/assembly/build`
+
+Engineer. JSON body `{"quantity": 10, "location": "Finished Bin", "note": "repair run"}`.
+Consumes the direct components and produces the assembly as a `receive` move in one transaction,
+whose note reads `built: assembly SK-00042 rev B, 10 units` (plus the given note). Returns:
+
+```json
+{
+  "moves": [
+    { "kind": "consume", "part_id": 10, "location": "Bin A", "quantity": 20 },
+    { "kind": "receive", "part_id": 42, "location": "Finished Bin", "quantity": 10 }
+  ],
+  "produced": { "ipn": "SK-00042", "quantity": 10, "location": "Finished Bin" },
+  "obsolete_assembly": false
+}
+```
+
+`obsolete_assembly` is `true` when the assembly's `design_status` is `obsolete` or `do-not-use`;
+the build still succeeds and its production move carries the flag. Errors: `404` (unknown part),
+`422` (quantity < 1 or empty location), `409`
+`{"code": "shortage", "message": "SK-00010: need 20, have 5 - 15 short"}` when a component
+cannot be covered. Obsolescence is never an error.
 
 ## API keys
 
