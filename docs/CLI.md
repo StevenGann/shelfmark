@@ -24,6 +24,7 @@ shelfmark label   scan|receive
 shelfmark offers  refresh|audit
 shelfmark subs    list|add|remove
 shelfmark build   plan|commit|list|export
+shelfmark ipn     codes
 shelfmark export  --out FILE [--no-assets]
 shelfmark restore FILE [--force] [--no-assets]
 shelfmark backup  --dir DIR [--keep N] [--no-assets]
@@ -130,7 +131,7 @@ skipped unless `--force` is given.
 Queues and runs a single part. Fails with exit 1 if the IPN does not exist.
 
 ```
-shelfmark enrich --ipn SK-00001
+shelfmark enrich --ipn ELEC-PRT-000001
 shelfmark enrich --all
 shelfmark enrich --all --force
 ```
@@ -193,7 +194,7 @@ than `--stale-days` ago (default 7); a failure on one part does not stop the run
 per refreshed part.
 
 ```
-shelfmark offers refresh --ipn SK-00001
+shelfmark offers refresh --ipn ELEC-PRT-000001
 shelfmark offers refresh --all --stale-days 7
 ```
 
@@ -215,7 +216,7 @@ Lists the parts that may be used where this part is called for: substitute IPN, 
 MPN, substitute on hand, creator and note.
 
 ```
-shelfmark subs list SK-00001
+shelfmark subs list ELEC-PRT-000001
 ```
 
 ### `shelfmark subs add IPN SUBSTITUTE --fit FIT [--note NOTE]`
@@ -224,7 +225,7 @@ Adds a directed substitute link. `SUBSTITUTE` is an IPN or an MPN. `--fit` is on
 `equivalent`, `form-fit`, `function`. A `form-fit` link requires a non-empty `--note`.
 
 ```
-shelfmark subs add SK-00001 SK-00012 --fit equivalent --note "same 2.2uF 10V X7R"
+shelfmark subs add ELEC-PRT-000001 ELEC-PRT-000012 --fit equivalent --note "same 2.2uF 10V X7R"
 ```
 
 ### `shelfmark subs remove IPN SUBSTITUTE`
@@ -232,7 +233,7 @@ shelfmark subs add SK-00001 SK-00012 --fit equivalent --note "same 2.2uF 10V X7R
 Removes the directed link.
 
 ```
-shelfmark subs remove SK-00001 SK-00012
+shelfmark subs remove ELEC-PRT-000001 ELEC-PRT-000012
 ```
 
 ## Builds: `shelfmark build`
@@ -271,6 +272,19 @@ Writes three files into `DIR` (created if needed): `picklist.csv`, `board.xml` a
 ```
 shelfmark build export 7 --out ./openpnp
 ```
+
+## Internal part numbers: `shelfmark ipn`
+
+### `shelfmark ipn codes`
+
+Prints the domain/type code pairs currently in use — one line each with the pair, the number of
+parts carrying it, and the last sequence allocated:
+
+```
+shelfmark ipn codes
+```
+
+The same table is available over the API at `GET /api/ipn/codes`.
 
 ## Export and restore: `shelfmark export`, `shelfmark restore`, `shelfmark backup`
 

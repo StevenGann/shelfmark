@@ -7,49 +7,121 @@ def _create(client, mpn="LM358N", manufacturer="TI", **extra):
 
 def test_create_read_list_patch(client):
     part = _create(client)
-    assert part["ipn"] == "SK-00001"
+    assert part["ipn"] == "ELEC-PRT-000001"
+    assert part["domain_code"] == "ELEC"
+    assert part["type_code"] == "PRT"
+    assert part["seq"] == 1
     assert part["mpn"] == "LM358N"
     assert part["mpn_norm"] == "LM358N"
     assert part["design_status"] == "active"
 
     got = client.get(f"/api/parts/{part['ipn']}")
     assert got.status_code == 200
-    assert got.json()["ipn"] == "SK-00001"
+    assert got.json()["ipn"] == "ELEC-PRT-000001"
 
     listed = client.get("/api/parts").json()
     assert listed["total"] == 1
-    assert listed["items"][0]["ipn"] == "SK-00001"
+    assert listed["items"][0]["ipn"] == "ELEC-PRT-000001"
 
     patched = client.patch(f"/api/parts/{part['ipn']}", json={"description": "dual op-amp"})
     assert patched.status_code == 200
     assert patched.json()["description"] == "dual op-amp"
-    assert patched.json()["ipn"] == "SK-00001"
+    assert patched.json()["ipn"] == "ELEC-PRT-000001"
+
+
+def test_create_with_chosen_codes(client):
+    part = _create(client, mpn="LM358N", manufacturer="TI", domain_code="MECH", type_code="ASM")
+    assert part["ipn"] == "MECH-ASM-000001"
+    assert part["domain_code"] == "MECH"
+    assert part["type_code"] == "ASM"
+
+
+def test_create_normalises_lowercase_codes(client):
+    part = _create(client, mpn="LM358N", manufacturer="TI", domain_code="elec")
+    assert part["domain_code"] == "ELEC"
+    assert part["ipn"] == "ELEC-PRT-000001"
+
+
+def test_create_with_bad_code_returns_422_and_writes_nothing(client):
+    r = client.post(
+        "/api/parts", json={"mpn": "LM358N", "manufacturer": "TI", "domain_code": "1LEC"}
+    )
+    assert r.status_code == 422
+    assert client.get("/api/parts").json()["total"] == 0
 
 
 def test_patch_cannot_change_ipn(client):
     part = _create(client)
-    patched = client.patch(f"/api/parts/{part['ipn']}", json={"ipn": "SK-99999", "notes": "nope"})
+    patched = client.patch(
+        f"/api/parts/{part['ipn']}", json={"ipn": "ELEC-PRT-999999", "notes": "nope"}
+    )
     assert patched.status_code == 200
-    assert patched.json()["ipn"] == "SK-00001"
+    assert patched.json()["ipn"] == "ELEC-PRT-000001"
 
 
 def test_duplicate_returns_409_with_existing_ipn(client):
     _create(client)
     r = client.post("/api/parts", json={"mpn": "lm358n", "manufacturer": "TI"})
     assert r.status_code == 409
-    assert r.json()["detail"]["ipn"] == "SK-00001"
+    assert r.json()["detail"]["ipn"] == "ELEC-PRT-000001"
 
 
 def test_missing_returns_404(client):
-    r = client.get("/api/parts/SK-99999")
+    r = client.get("/api/parts/ELEC-PRT-999999")
     assert r.status_code == 404
-    r = client.patch("/api/parts/SK-99999", json={"description": "x"})
+    r = client.patch("/api/parts/ELEC-PRT-999999", json={"description": "x"})
     assert r.status_code == 404
 
 
 def test_invalid_create_returns_422(client):
     r = client.post("/api/parts", json={"mpn": "LM358N"})
     assert r.status_code == 422
+
+
+def test_exhausted_pair_returns_409(client):
+    from app import db
+
+    conn = db.connect()
+    try:
+        conn.execute(
+            "INSERT INTO ipn_counter (domain_code, type_code, last_value) "
+            "VALUES ('ELEC', 'PRT', 999999)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    r = client.post("/api/parts", json={"mpn": "LM358N", "manufacturer": "TI"})
+    assert r.status_code == 409
+    assert client.get("/api/parts").json()["total"] == 0
+
+
+def test_domain_and_type_filters(client):
+    _create(client, mpn="R-1", manufacturer="Acme")
+    _create(client, mpn="R-2", manufacturer="Acme", domain_code="MECH")
+    _create(client, mpn="R-3", manufacturer="Acme", type_code="ASM")
+
+    elec = client.get("/api/parts", params={"domain": "ELEC"}).json()
+    assert elec["total"] == 2
+
+    mech = client.get("/api/parts", params={"domain": "MECH"}).json()
+    assert mech["total"] == 1
+    assert mech["items"][0]["ipn"] == "MECH-PRT-000001"
+
+    asm = client.get("/api/parts", params={"type": "ASM"}).json()
+    assert asm["total"] == 1
+    assert asm["items"][0]["ipn"] == "ELEC-ASM-000001"
+
+
+def test_ipn_codes_endpoint_lists_pair_and_suggestions(client):
+    _create(client, mpn="LM358N", manufacturer="TI")
+    got = client.get("/api/ipn/codes")
+    assert got.status_code == 200
+    body = got.json()
+    assert "ELEC" in body["suggested"]["domains"]
+    assert "PRT" in body["suggested"]["types"]
+    assert body["in_use"] == [
+        {"domain_code": "ELEC", "type_code": "PRT", "parts": 1, "last_value": 1}
+    ]
 
 
 def test_pagination_totals(client):

@@ -143,8 +143,8 @@ def test_bom_revision_matching_obsolete_parts_is_created_and_bannered(user_clien
     page = user_client.get(f"/revisions/{revision_id}")
     assert page.status_code == 200
     assert "retired parts" in page.text
-    assert "SK-00001" in page.text
-    assert "SK-00002" in page.text
+    assert "ELEC-PRT-000001" in page.text
+    assert "ELEC-PRT-000002" in page.text
 
 
 def test_a_clean_revision_page_shows_no_banner(user_client, client):
@@ -245,7 +245,7 @@ def test_parts_list_filters_to_obsolete_parts_only(client):
     try:
         items, total = parts_repo.list_parts(conn, q="", status="obsolete")
         assert total == 1
-        assert [p["ipn"] for p in items] == ["SK-00002"]
+        assert [p["ipn"] for p in items] == ["ELEC-PRT-000002"]
         counts = {c["status"]: c["count"] for c in parts_repo.count_by_status(conn)}
         assert counts["obsolete"] == 1
         assert counts["do-not-use"] == 1

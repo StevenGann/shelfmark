@@ -497,6 +497,20 @@ def _run_build(args: argparse.Namespace) -> int:
     return 1
 
 
+def _run_ipn(args: argparse.Namespace) -> int:
+    db.migrate()
+    conn = db.connect()
+    try:
+        data = repo.ipn_codes(conn)
+        for pair in data["in_use"]:
+            print(
+                f"{pair['domain_code']}-{pair['type_code']}\t{pair['parts']}\t{pair['last_value']}"
+            )
+    finally:
+        conn.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="shelfmark")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -597,6 +611,10 @@ def main(argv: list[str] | None = None) -> int:
     build_export.add_argument("build_id", type=int)
     build_export.add_argument("--out", required=True)
 
+    ipn = sub.add_parser("ipn", help="internal part number codes")
+    ipn_sub = ipn.add_subparsers(dest="ipn_command", required=True)
+    ipn_sub.add_parser("codes", help="list domain/type code pairs in use")
+
     export_parser = sub.add_parser("export", help="write a portable backup bundle")
     export_parser.add_argument("--out", required=True)
     export_parser.add_argument("--no-assets", action="store_true")
@@ -639,6 +657,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "build":
         return _run_build(args)
+
+    if args.command == "ipn":
+        return _run_ipn(args)
 
     if args.command == "user":
         return _run_user(args)

@@ -11,7 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, datetime
 
-from ..ipn import format_ipn
+from ..config import settings
+from ..ipn import MAX_SEQ, SUGGESTED_DOMAINS, SUGGESTED_TYPES, format_ipn, validate_code
 from ..mpn import normalise_mpn, normalise_value
 from .catalog import _ensure_manufacturer
 
@@ -38,6 +39,9 @@ def _row_to_part(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"],
         "ipn": row["ipn"],
+        "domain_code": row["domain_code"],
+        "type_code": row["type_code"],
+        "seq": row["seq"],
         "mpn": row["mpn"],
         "mpn_norm": row["mpn_norm"],
         "manufacturer_id": row["manufacturer_id"],
@@ -63,6 +67,15 @@ class DuplicatePartError(Exception):
         super().__init__(f"duplicate part: {ipn}")
 
 
+class IPNExhausted(Exception):
+    """A (domain, type) pair has used its whole 000001-999999 sequence."""
+
+    def __init__(self, domain: str, type_code: str) -> None:
+        self.domain = domain
+        self.type_code = type_code
+        super().__init__(f"IPN sequence exhausted for {domain}-{type_code}")
+
+
 def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -76,13 +89,26 @@ def create_part(
     category: str | None = None,
     notes: str | None = None,
     design_status: str = "active",
+    domain_code: str | None = None,
+    type_code: str | None = None,
 ) -> dict:
     mpn_norm = normalise_mpn(mpn)
     if design_status not in DESIGN_STATUSES:
         raise ValueError(f"invalid design_status: {design_status}")
 
+    # Paths that do not ask (BOM import, label scan, seed) take the configured
+    # pair; the codes are normalised and validated before anything is written,
+    # so a bad code creates nothing.
+    if domain_code is None:
+        domain_code = settings.default_domain_code
+    if type_code is None:
+        type_code = settings.default_type_code
+    domain = validate_code(domain_code, field="domain_code")
+    type_c = validate_code(type_code, field="type_code")
+
     # BEGIN IMMEDIATE takes the write lock up front so the duplicate check and
-    # the counter increment are atomic with the insert.
+    # the counter increment are atomic with the insert. Two concurrent creates
+    # cannot receive the same number.
     conn.execute("BEGIN IMMEDIATE")
     try:
         manufacturer_id = _ensure_manufacturer(conn, manufacturer)
@@ -93,19 +119,34 @@ def create_part(
         if existing is not None:
             raise DuplicatePartError(existing["ipn"])
 
-        row = conn.execute("SELECT last_value FROM ipn_counter WHERE id = 1").fetchone()
+        # Insert the pair's counter row on first use, then read, increment and
+        # write it in the same transaction.
+        conn.execute(
+            "INSERT INTO ipn_counter (domain_code, type_code, last_value) VALUES (?, ?, 0) "
+            "ON CONFLICT (domain_code, type_code) DO NOTHING",
+            (domain, type_c),
+        )
+        row = conn.execute(
+            "SELECT last_value FROM ipn_counter WHERE domain_code = ? AND type_code = ?",
+            (domain, type_c),
+        ).fetchone()
         if row is None:
-            raise RuntimeError("ipn_counter is missing its single row (migration 0002)")
-        next_value = row["last_value"] + 1
-        ipn = format_ipn(next_value)
+            raise RuntimeError(f"ipn_counter is missing its {domain}-{type_c} row")
+        next_value = int(row["last_value"]) + 1
+        if next_value > MAX_SEQ:
+            raise IPNExhausted(domain, type_c)
+        ipn = format_ipn(domain, type_c, next_value)
         now = _utc_now()
-        conn.execute("UPDATE ipn_counter SET last_value = ? WHERE id = 1", (next_value,))
+        conn.execute(
+            "UPDATE ipn_counter SET last_value = ? WHERE domain_code = ? AND type_code = ?",
+            (next_value, domain, type_c),
+        )
         conn.execute(
             """
             INSERT INTO part (
                 ipn, mpn, mpn_norm, manufacturer_id, description, category,
-                design_status, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                design_status, notes, domain_code, type_code, seq, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ipn,
@@ -116,6 +157,9 @@ def create_part(
                 category,
                 design_status,
                 notes,
+                domain,
+                type_c,
+                next_value,
                 now,
                 now,
             ),
@@ -146,6 +190,8 @@ def list_parts(
     category: str | None = None,
     package: str | None = None,
     status: str | None = None,
+    domain: str | None = None,
+    type_code: str | None = None,
     limit: int = 50,
     offset: int = 0,
     sort: str | None = None,
@@ -168,6 +214,12 @@ def list_parts(
     if status is not None:
         clauses.append("p.design_status = ?")
         params.append(status)
+    if domain is not None:
+        clauses.append("p.domain_code = ?")
+        params.append(domain)
+    if type_code is not None:
+        clauses.append("p.type_code = ?")
+        params.append(type_code)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
 
     total = conn.execute(
@@ -269,3 +321,33 @@ def count_by_status(conn: sqlite3.Connection) -> list[dict]:
         "ORDER BY design_status"
     ).fetchall()
     return [{"status": row["design_status"], "count": int(row["n"])} for row in rows]
+
+
+def ipn_codes(conn: sqlite3.Connection) -> dict:
+    """The suggested vocabulary and every (domain, type) pair in use.
+
+    ``in_use`` pairs are those carried by at least one part, joined to their
+    counter row for the last allocated number. The suggested lists are the
+    seeded starting vocabulary, not a closed enum.
+    """
+    rows = conn.execute(
+        "SELECT p.domain_code, p.type_code, count(*) AS parts, "
+        "COALESCE(c.last_value, 0) AS last_value "
+        "FROM part p "
+        "LEFT JOIN ipn_counter c ON c.domain_code = p.domain_code AND c.type_code = p.type_code "
+        "GROUP BY p.domain_code, p.type_code "
+        "ORDER BY p.domain_code, p.type_code"
+    ).fetchall()
+    in_use = [
+        {
+            "domain_code": row["domain_code"],
+            "type_code": row["type_code"],
+            "parts": int(row["parts"]),
+            "last_value": int(row["last_value"]),
+        }
+        for row in rows
+    ]
+    return {
+        "suggested": {"domains": list(SUGGESTED_DOMAINS), "types": list(SUGGESTED_TYPES)},
+        "in_use": in_use,
+    }

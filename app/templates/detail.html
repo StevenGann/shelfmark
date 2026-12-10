@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ part.ipn }}</h1>
+  <span class="chip muted">{{ part.domain_code }} / {{ part.type_code }}</span>
   <span class="status status-{{ part.design_status }}">{{ part.design_status }}</span>
   <span class="sub">{{ part.mpn }} · {{ part.manufacturer }}</span>
   <span class="status-description">{{ status_description }}</span>

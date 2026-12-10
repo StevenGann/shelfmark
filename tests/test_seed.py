@@ -60,3 +60,16 @@ def test_seed_is_idempotent():
     finally:
         conn.close()
     assert n == 2
+
+
+def test_seed_parts_carry_the_default_pair():
+    db.migrate()
+    seed(rows_from(io.StringIO(KICAD), "kicad"))
+
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT domain_code, type_code, seq FROM part").fetchall()
+    finally:
+        conn.close()
+    assert {(r["domain_code"], r["type_code"]) for r in rows} == {("ELEC", "PRT")}
+    assert all(r["seq"] > 0 for r in rows)

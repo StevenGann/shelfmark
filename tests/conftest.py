@@ -36,7 +36,7 @@ def reset_db():
         conn.execute("DELETE FROM bom_line")
         conn.execute("DELETE FROM bom_revision")
         conn.execute("DELETE FROM project")
-        conn.execute("UPDATE ipn_counter SET last_value = 0 WHERE id = 1")
+        conn.execute("DELETE FROM ipn_counter")
         conn.commit()
     finally:
         conn.close()

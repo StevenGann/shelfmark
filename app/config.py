@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .ipn import validate_code
 
 
 class Settings(BaseSettings):
@@ -24,7 +27,12 @@ class Settings(BaseSettings):
     # try to parse that as an integer and crash the process at import.
     listen_port: int = 8080
     log_level: str = "info"
-    ipn_prefix: str = "SK"
+    # The default (domain, type) pair used by paths that create a part without
+    # asking (BOM import, label scan, seed). Validated at import through the
+    # same ``validate_code`` the API uses, so a mistyped variable fails at
+    # startup rather than at the first part it mints.
+    default_domain_code: str = "ELEC"
+    default_type_code: str = "PRT"
     # "none" disables auth enforcement; refused when env is "production".
     auth: str = "on"
     env: str = "development"
@@ -36,6 +44,11 @@ class Settings(BaseSettings):
     # 0 disables the timer (the CLI still works); the pod runs one process, so
     # the tick is the only scheduler there is.
     queue_tick_seconds: int = 900
+
+    @field_validator("default_domain_code", "default_type_code")
+    @classmethod
+    def _code_is_valid(cls, value: str) -> str:
+        return validate_code(value)
 
     @property
     def db_path(self) -> Path:

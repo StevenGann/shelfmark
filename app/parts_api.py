@@ -11,7 +11,7 @@ from . import auth
 from .deps import Conn
 from .repo import catalog
 from .repo import parts as repo
-from .repo.parts import DuplicatePartError
+from .repo.parts import DuplicatePartError, IPNExhausted
 
 router = APIRouter(
     prefix="/api/parts",
@@ -29,6 +29,8 @@ class PartCreate(BaseModel):
     category: str | None = None
     notes: str | None = None
     design_status: DesignStatus = "active"
+    domain_code: str | None = None
+    type_code: str | None = None
 
 
 class PartUpdate(BaseModel):
@@ -52,10 +54,20 @@ def list_parts(
     conn: Conn,
     q: str = Query(default=""),
     category: str | None = Query(default=None),
+    domain: str | None = Query(default=None),
+    type: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict:
-    items, total = repo.list_parts(conn, q=q, category=category, limit=limit, offset=offset)
+    items, total = repo.list_parts(
+        conn,
+        q=q,
+        category=category,
+        domain=domain,
+        type_code=type,
+        limit=limit,
+        offset=offset,
+    )
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
@@ -73,9 +85,13 @@ def create_part(
             category=body.category,
             notes=body.notes,
             design_status=body.design_status,
+            domain_code=body.domain_code,
+            type_code=body.type_code,
         )
     except DuplicatePartError as e:
         raise HTTPException(status_code=409, detail={"ipn": e.ipn}) from e
+    except IPNExhausted as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 

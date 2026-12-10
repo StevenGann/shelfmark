@@ -281,13 +281,20 @@ def test_unknown_entities_are_reported_not_crashed(capsys):
     assert code == 1
     assert "no such user" in err
 
-    code, _, err = _call(["subs", "list", "SK-99999"], capsys)
+    code, _, err = _call(["subs", "list", "ELEC-PRT-999999"], capsys)
     assert code == 1
     assert "no such part" in err
 
-    code, _, err = _call(["enrich", "--ipn", "SK-99999"], capsys)
+    code, _, err = _call(["enrich", "--ipn", "ELEC-PRT-999999"], capsys)
     assert code == 1
     assert "no such part" in err
+
+
+def test_ipn_codes_lists_the_pairs_in_use(capsys):
+    _part("LM358N", "TI")
+    code, out, _ = _call(["ipn", "codes"], capsys)
+    assert code == 0
+    assert "ELEC-PRT" in out
 
 
 def test_offer_audit_reports_a_clean_ladder(capsys):
@@ -333,7 +340,7 @@ def test_label_receive_creates_the_part_and_records_stock(tmp_path, capsys):
     )
     assert code == 0
     payload = json.loads(out)
-    assert payload["part"]["ipn"].startswith("SK-")
+    assert payload["part"]["ipn"].startswith("ELEC-PRT-")
     assert payload["move"]["quantity"] == 25
     assert payload["move"]["location"] == "Bin 3"
 

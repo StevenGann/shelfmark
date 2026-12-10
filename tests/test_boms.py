@@ -103,7 +103,7 @@ def test_matching_by_mpn_and_manufacturer(client):
     assert r.json()["unmatched"] == []
     lines = client.get(f"/api/revisions/{r.json()['revision_id']}").json()["lines"]
     assert lines[0]["match_status"] == "matched"
-    assert lines[0]["ipn"] == "SK-00001"
+    assert lines[0]["ipn"] == "ELEC-PRT-000001"
 
 
 def test_ambiguous_match_when_only_mpn_matches_two_parts(client):
@@ -231,7 +231,7 @@ def test_resolve_unmatched_creates_parts_and_links(client):
 
     lines = client.get(f"/api/revisions/{revision_id}").json()["lines"]
     assert all(line["match_status"] == "matched" for line in lines)
-    assert {line["ipn"] for line in lines} == {"SK-00001", "SK-00002"}
+    assert {line["ipn"] for line in lines} == {"ELEC-PRT-000001", "ELEC-PRT-000002"}
 
 
 def test_viewer_gets_403_on_writes(anon_client, make_key):
@@ -285,7 +285,7 @@ def test_manufacturer_spelling_with_accents_still_matches(client):
     assert r.status_code == 201
     lines = client.get(f"/api/revisions/{r.json()['revision_id']}").json()["lines"]
     assert lines[0]["match_status"] == "matched"
-    assert lines[0]["ipn"] == "SK-00001"
+    assert lines[0]["ipn"] == "ELEC-PRT-000001"
 
 
 def test_mpn_under_another_manufacturer_says_so(client):
@@ -302,7 +302,7 @@ def test_mpn_under_another_manufacturer_says_so(client):
     lines = client.get(f"/api/revisions/{r.json()['revision_id']}").json()["lines"]
     assert lines[0]["match_status"] == "unmatched"
     assert "different manufacturer" in lines[0]["match_note"]
-    assert "SK-00001" in lines[0]["match_note"]
+    assert "ELEC-PRT-000001" in lines[0]["match_note"]
 
 
 def test_exact_manufacturer_spelling_beats_the_folded_duplicate(client):

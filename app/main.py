@@ -17,6 +17,7 @@ from .boms_api import router as boms_api_router
 from .builds_api import router as builds_api_router
 from .config import settings
 from .export_api import router as export_api_router
+from .ipn_api import router as ipn_api_router
 from .keys_api import router as keys_api_router
 from .labels_api import router as labels_api_router
 from .offers_api import router as offers_api_router
@@ -115,6 +116,7 @@ app.include_router(stock_api_router)
 app.include_router(boms_api_router)
 app.include_router(builds_api_router)
 app.include_router(keys_api_router)
+app.include_router(ipn_api_router)
 app.include_router(export_api_router)
 app.include_router(labels_api_router)
 app.include_router(offers_api_router)

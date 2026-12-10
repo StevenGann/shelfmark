@@ -108,6 +108,37 @@ def test_assembly_survives_the_round_trip(monkeypatch, tmp_path):
         conn.close()
 
 
+def test_ipn_counter_rows_survive_the_round_trip(monkeypatch, tmp_path):
+    conn = db.connect()
+    try:
+        parts_repo.create_part(conn, mpn="M-1", manufacturer="Yageo", domain_code="MECH")
+        parts_repo.create_part(conn, mpn="E-1", manufacturer="Yageo", type_code="ASM")
+    finally:
+        conn.close()
+
+    src_conn = db.connect()
+    try:
+        bundle = tmp_path / "bundle.zip"
+        manifest = archive.export_bundle(bundle, src_conn)
+    finally:
+        src_conn.close()
+
+    conn = _second_instance(monkeypatch, tmp_path)
+    try:
+        archive.restore_bundle(bundle, conn)
+        assert _table_counts(conn) == manifest["counts"]
+        rows = conn.execute(
+            "SELECT domain_code, type_code, last_value FROM ipn_counter "
+            "ORDER BY domain_code, type_code"
+        ).fetchall()
+        assert [tuple(r) for r in rows] == [
+            ("ELEC", "ASM", 1),
+            ("MECH", "PRT", 1),
+        ]
+    finally:
+        conn.close()
+
+
 def test_asset_survives_the_round_trip(monkeypatch, tmp_path):
     part = _seed_source()
     rel_path = f"parts/{part['ipn']}/image.jpg"

@@ -96,7 +96,10 @@ def _gather(
     for name in TABLES:
         columns = _columns(conn, name)
         select = ", ".join(f'"{column}"' for column in columns)
-        rows = [dict(row) for row in conn.execute(f"SELECT {select} FROM {name} ORDER BY id")]
+        # ipn_counter has no ``id`` column (its key is the domain/type pair), so
+        # it needs its own stable ordering rather than the default ``id``.
+        order = "domain_code, type_code" if name == "ipn_counter" else "id"
+        rows = [dict(row) for row in conn.execute(f"SELECT {select} FROM {name} ORDER BY {order}")]
         tables[name] = rows
         counts[name] = len(rows)
 

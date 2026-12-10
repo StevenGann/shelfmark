@@ -18,6 +18,7 @@ from . import assets, auth, enrich, labels, pricing, sessions, users
 from .bom import BomError
 from .config import settings
 from .deps import Conn
+from .ipn import DOMAIN_LABELS, SUGGESTED_DOMAINS, SUGGESTED_TYPES, TYPE_LABELS
 from .packages import normalise_package
 from .positions import PositionError, parse_positions
 from .ratelimit import allow
@@ -145,6 +146,22 @@ def _packages(conn: sqlite3.Connection) -> list[str]:
         "SELECT DISTINCT package FROM part WHERE package IS NOT NULL ORDER BY package"
     ).fetchall()
     return [row["package"] for row in rows]
+
+
+def _domain_options() -> list[dict[str, str]]:
+    return [{"code": code, "label": DOMAIN_LABELS.get(code, code)} for code in SUGGESTED_DOMAINS]
+
+
+def _type_options() -> list[dict[str, str]]:
+    return [{"code": code, "label": TYPE_LABELS.get(code, code)} for code in SUGGESTED_TYPES]
+
+
+def _in_use_codes(conn: sqlite3.Connection) -> tuple[list[str], list[str]]:
+    """The distinct domain and type codes carried by at least one part."""
+    in_use = repo.ipn_codes(conn)["in_use"]
+    domains = sorted({row["domain_code"] for row in in_use})
+    types = sorted({row["type_code"] for row in in_use})
+    return domains, types
 
 
 def _form_values(form: Any) -> dict[str, str]:
@@ -475,6 +492,8 @@ def index(
     category: str = "",
     package: str = "",
     status: str = "",
+    domain: str = "",
+    type: str = "",
     page: int = 1,
     sort: str = "",
 ):
@@ -485,6 +504,8 @@ def index(
         category=category or None,
         package=package or None,
         status=status or None,
+        domain=domain or None,
+        type_code=type or None,
         limit=PAGE_SIZE,
         offset=(page - 1) * PAGE_SIZE,
         sort=sort or None,
@@ -493,6 +514,7 @@ def index(
     for part in items:
         part["image_rel_path"] = thumbnails.get(int(part["id"]))
     total_pages = max(1, math.ceil(total / PAGE_SIZE))
+    domains, types = _in_use_codes(conn)
     return _render(
         request,
         "list.html",
@@ -503,11 +525,15 @@ def index(
             "category": category,
             "package": package,
             "status": status,
+            "domain": domain,
+            "type": type,
             "page": page,
             "total_pages": total_pages,
             "sort": sort,
             "categories": _categories(conn),
             "packages": _packages(conn),
+            "domains": domains,
+            "types": types,
             "statuses": DESIGN_STATUSES,
             "status_counts": repo.count_by_status(conn),
         },
@@ -519,7 +545,15 @@ def new_part(request: Request):
     return _render(
         request,
         "new.html",
-        {"form": {}, "statuses": DESIGN_STATUSES, "error": None},
+        {
+            "form": {},
+            "statuses": DESIGN_STATUSES,
+            "error": None,
+            "domains": _domain_options(),
+            "types": _type_options(),
+            "default_domain": settings.default_domain_code,
+            "default_type": settings.default_type_code,
+        },
     )
 
 
@@ -531,7 +565,15 @@ async def create_part(request: Request, conn: Conn):
         return _render(
             request,
             "new.html",
-            {"form": values, "statuses": DESIGN_STATUSES, "error": error},
+            {
+                "form": values,
+                "statuses": DESIGN_STATUSES,
+                "error": error,
+                "domains": _domain_options(),
+                "types": _type_options(),
+                "default_domain": settings.default_domain_code,
+                "default_type": settings.default_type_code,
+            },
         )
     assert part is not None
     return RedirectResponse(f"/parts/{part['ipn']}", status_code=303)
@@ -1791,6 +1833,8 @@ def _create_or_update(
                 category=category,
                 notes=notes,
                 design_status=design_status,
+                domain_code=(values.get("domain_code") or None),
+                type_code=(values.get("type_code") or None),
             )
         else:
             part = repo.update_part(

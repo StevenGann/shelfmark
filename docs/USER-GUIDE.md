@@ -16,8 +16,10 @@ single container with a single SQLite database and no external services.
   package, a description, a category, a design status, and any number of supplier part numbers
   pointing at it. A part is what a BOM line references.
 - **IPN (internal part number).** The identifier Shelfmark assigns to a part when you create it,
-  for example `SK-00001`. The prefix comes from `SHELFMARK_IPN_PREFIX` (default `SK`); the number
-  is five digits and is never reused, so a deleted part leaves a hole in the sequence.
+  for example `ELEC-PRT-000001`. It is three fields joined by dashes: a **domain** code (what
+  discipline the part belongs to), a **type** code (what kind of thing it is), and a six-digit
+  **sequence**. The sequence is allocated per domain/type pair and is never reused, so a deleted
+  part leaves a hole.
 - **Stock item.** One part at one location, with a quantity. Location is free text (`Drawer A`,
   `Shelf 3 box 2`), matched case-insensitively after collapsing spaces.
 - **Stock move / ledger.** Every quantity change is a recorded row: the kind, the signed change,
@@ -29,6 +31,22 @@ single container with a single SQLite database and no external services.
   with a fit level and a note. The reverse direction is a separate link.
 - **Build.** "We are making N boards of this revision." A build is a plan (nothing changes) that
   becomes immutable when committed, at which point stock is consumed.
+
+## Internal part numbers
+
+An IPN such as `ELEC-PRT-000001` is three fields joined by dashes:
+
+- **Domain** — what discipline the part belongs to. Suggested: `MECH` Mechanical, `ELEC`
+  Electrical, `SFTW` Software, `MFG` Manufacturing, `DOC` Documentation.
+- **Type** — what kind of thing it is. Suggested: `PRT` Part, `ASM` Assembly, `FIX` Fixture,
+  `TOOL` Tooling, `MAT` Material, `FSTN` Fastener, `PROC` Procedure.
+- **Sequence** — six digits, `000001`–`999999`, counted separately for each domain/type pair.
+
+The suggested codes are a starting vocabulary, not a closed list: you can type any valid code
+(2–4 characters, first a letter, letters and digits only), and the parts list can be filtered by
+domain and type. The sequence is assigned when a part is created and can never be edited, so a
+deleted part leaves a hole rather than having its number reused. `shelfmark ipn codes` prints the
+pairs in use and their counts at a shell; `GET /api/ipn/codes` does the same for machines.
 
 ## Deploying
 
@@ -72,7 +90,8 @@ defaults from `app/config.py`:
 | `SHELFMARK_LISTEN_PORT` | `8080` | Listen port |
 | `SHELFMARK_HOST` | `0.0.0.0` | Listen address |
 | `SHELFMARK_LOG_LEVEL` | `info` | Log verbosity |
-| `SHELFMARK_IPN_PREFIX` | `SK` | Prefix for generated internal part numbers |
+| `SHELFMARK_DEFAULT_DOMAIN_CODE` | `ELEC` | Domain code for paths that create a part without asking (BOM import, label scan, seed) |
+| `SHELFMARK_DEFAULT_TYPE_CODE` | `PRT` | Type code for the same paths |
 | `SHELFMARK_AUTH` | `on` | `none` disables authentication; refused when `SHELFMARK_ENV=production` |
 | `SHELFMARK_ENV` | `development` | Environment name |
 | `SHELFMARK_RATE_LIMIT` | `600` | Requests per minute per API key; `0` disables |
@@ -119,12 +138,17 @@ password and submit. Then log in at `/login`. The header shows your username and
 
 Choose **New part** (top of the list or the sticky button), or visit `/parts/new`. The form has:
 
+- **Domain** (`domain_code`) and **Type** (`type_code`) choose the IPN's code pair. Both are
+  required and default to the configured pair (`ELEC` / `PRT`). The suggested codes are a starting
+  vocabulary, not a closed list: you may type any valid code. The sequence itself is assigned when
+  you save and cannot be edited.
 - **MPN** (`mpn`) and **Manufacturer** (`manufacturer`) are required.
 - **Description**, **Category**, **Notes** are optional.
 - **Design status** (`design_status`) is one of `active`, `nrnd`, `obsolete`, `do-not-use`.
 
-Submit with **Create part**. You land on the part's page, which shows its IPN. If you create the
-same MPN and manufacturer twice, the form refuses and names the existing IPN.
+Submit with **Create part**. You land on the part's page, which shows its IPN and a chip naming its
+domain and type. If you create the same MPN and manufacturer twice, the form refuses and names the
+existing IPN.
 
 ### 3. Receive stock
 
@@ -473,7 +497,7 @@ upgraded in place.
 
 You committed a build whose lines cannot all be covered. The message names the line, the required
 quantity, the on-hand quantity and the shortfall, for example
-`SK-00021 0402 10k: need 120, have 87 — 33 short` (IPN, package, value, then the numbers). Nothing
+`ELEC-PRT-000042 10k: need 120, have 87 — 33 short` (IPN, package, value, then the numbers). Nothing
 was written. Receive or count the
 missing stock, or link a substitute that covers it and replan, then commit again.
 

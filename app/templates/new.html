@@ -13,6 +13,19 @@
 
 <section class="card" style="max-width:44rem">
   <form method="post" action="/parts/new" class="part-form">
+    <label>Domain
+      <input name="domain_code" list="domain-codes" value="{{ form.get('domain_code', default_domain) }}" required>
+    </label>
+    <label>Type
+      <input name="type_code" list="type-codes" value="{{ form.get('type_code', default_type) }}" required>
+    </label>
+    <p class="subtle">The number is assigned when you save.</p>
+    <datalist id="domain-codes">
+      {% for d in domains %}<option value="{{ d.code }}">{{ d.label }}</option>{% endfor %}
+    </datalist>
+    <datalist id="type-codes">
+      {% for t in types %}<option value="{{ t.code }}">{{ t.label }}</option>{% endfor %}
+    </datalist>
     <label>MPN
       <input name="mpn" value="{{ form.get('mpn', '') }}" required autofocus>
     </label>

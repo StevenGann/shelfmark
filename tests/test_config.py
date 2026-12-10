@@ -22,3 +22,19 @@ def test_settings_ignores_kubernetes_service_links():
         [sys.executable, "-c", code], capture_output=True, text=True, env=env, check=True
     )
     assert out.stdout.split() == ["8080", "/tmp/shelfmark-config-test"]
+
+
+def test_invalid_default_domain_code_fails_at_import():
+    """A mistyped code must fail at startup, not at the first part it mints."""
+    env = dict(
+        os.environ,
+        SHELFMARK_DEFAULT_DOMAIN_CODE="1bad",
+        SHELFMARK_DATA_DIR="/tmp/shelfmark-config-test",
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.config"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode != 0

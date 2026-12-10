@@ -353,7 +353,7 @@ def test_picklist_includes_unmatched_lines_with_empty_ipn(client):
     assert header[1] == "mpn"
     body = rows[1:]
     by_mpn = {row[1]: row for row in body}
-    assert by_mpn["LM358N"][0] == "SK-00001"
+    assert by_mpn["LM358N"][0] == "ELEC-PRT-000001"
     assert by_mpn["NE555"][0] == ""
     assert by_mpn["NE555"][1] == "NE555"
 

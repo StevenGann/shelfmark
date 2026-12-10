@@ -5,15 +5,26 @@ def test_create_through_form_and_follow_redirect(user_client):
         follow_redirects=True,
     )
     assert r.status_code == 200
-    assert "SK-00001" in r.text
+    assert "ELEC-PRT-000001" in r.text
 
-    detail = user_client.get("/parts/SK-00001")
+    detail = user_client.get("/parts/ELEC-PRT-000001")
     assert detail.status_code == 200
     assert "LM358N" in detail.text
 
     listing = user_client.get("/")
     assert listing.status_code == 200
-    assert "SK-00001" in listing.text
+    assert "ELEC-PRT-000001" in listing.text
+
+
+def test_form_creates_with_chosen_pair_and_shows_the_chip(user_client):
+    r = user_client.post(
+        "/parts/new",
+        data={"mpn": "LM358N", "manufacturer": "TI", "domain_code": "MECH", "type_code": "ASM"},
+        follow_redirects=True,
+    )
+    assert r.status_code == 200
+    assert "MECH-ASM-000001" in r.text
+    assert "MECH / ASM" in r.text
 
 
 def test_form_rerenders_with_error_on_duplicate(user_client):
@@ -30,7 +41,7 @@ def test_form_rerenders_with_error_on_duplicate(user_client):
     )
     assert r.status_code == 200
     assert "already exists" in r.text
-    assert "SK-00001" in r.text
+    assert "ELEC-PRT-000001" in r.text
     assert 'value="lm358n"' in r.text
 
 
@@ -39,6 +50,15 @@ def test_form_rerenders_on_validation_error(user_client):
     assert r.status_code == 200
     assert "MPN is required" in r.text
     assert 'value="TI"' in r.text
+
+
+def test_form_rerenders_on_bad_code(user_client):
+    r = user_client.post(
+        "/parts/new",
+        data={"mpn": "LM358N", "manufacturer": "TI", "domain_code": "1bad"},
+    )
+    assert r.status_code == 200
+    assert "domain_code" in r.text
 
 
 def test_failed_datasheet_page_links_to_the_source(user_client):
@@ -66,7 +86,7 @@ def test_failed_datasheet_page_links_to_the_source(user_client):
         part_id,
         kind="datasheet",
         source_url="https://www.we-online.com/components/products/datasheet/74279206.pdf",
-        rel_path="parts/SK-00001/datasheet.pdf",
+        rel_path="parts/ELEC-PRT-000001/datasheet.pdf",
         content_type="",
         bytes=0,
         sha256="",
@@ -76,7 +96,7 @@ def test_failed_datasheet_page_links_to_the_source(user_client):
     )
     conn.close()
 
-    page = user_client.get("/parts/SK-00001")
+    page = user_client.get("/parts/ELEC-PRT-000001")
     assert page.status_code == 200
     assert "Datasheet" in page.text
     assert "we-online.com" in page.text

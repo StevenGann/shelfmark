@@ -103,3 +103,33 @@ def test_0012_applies_to_an_existing_database_and_leaves_rows_unchanged(tmp_path
     revision = conn.execute("SELECT label, note FROM bom_revision WHERE id = 1").fetchone()
     assert tuple(revision) == ("A", "hello")
     conn.close()
+
+
+def test_0013_migrates_sk_ipns_to_elec_prt_and_keeps_the_counter(tmp_path):
+    conn = _migrate_until(tmp_path, "0013_ipn_codes.sql")
+    conn.execute("INSERT INTO manufacturer (name, name_norm) VALUES ('TI', 'ti')")
+    for n in (1, 2, 3):
+        conn.execute(
+            "INSERT INTO part (ipn, mpn, mpn_norm, manufacturer_id, design_status, "
+            "created_at, updated_at) VALUES (?, ?, ?, 1, 'active', 'now', 'now')",
+            (f"SK-0000{n}", f"MPN-{n}", f"MPN-{n}"),
+        )
+    conn.commit()
+
+    conn.executescript((MIGRATIONS / "0013_ipn_codes.sql").read_text())
+    conn.commit()
+
+    rows = conn.execute("SELECT ipn, domain_code, type_code, seq FROM part ORDER BY seq").fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("ELEC-PRT-000001", "ELEC", "PRT", 1),
+        ("ELEC-PRT-000002", "ELEC", "PRT", 2),
+        ("ELEC-PRT-000003", "ELEC", "PRT", 3),
+    ]
+
+    counter = conn.execute("SELECT domain_code, type_code, last_value FROM ipn_counter").fetchone()
+    assert tuple(counter) == ("ELEC", "PRT", 3)
+
+    from app.ipn import format_ipn
+
+    assert format_ipn("ELEC", "PRT", 4) == "ELEC-PRT-000004"
+    conn.close()

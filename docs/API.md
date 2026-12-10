@@ -59,7 +59,10 @@ A part object (the shape returned by every part route) is illustrative:
 ```json
 {
   "id": 42,
-  "ipn": "SK-00042",
+  "ipn": "ELEC-PRT-000042",
+  "domain_code": "ELEC",
+  "type_code": "PRT",
+  "seq": 42,
   "mpn": "RC0402FR-0710KL",
   "mpn_norm": "RC0402FR0710KL",
   "manufacturer_id": 7,
@@ -79,10 +82,11 @@ A part object (the shape returned by every part route) is illustrative:
 
 ### `GET /api/parts`
 
-Query parameters: `q` (string, default empty), `category` (string, optional), `limit` (integer,
-1 to 200, default 50), `offset` (integer, >= 0, default 0). Search `q` matches IPN, MPN,
-normalised MPN, manufacturer, description and package. `package` and `sort` are UI-only and are
-not accepted here.
+Query parameters: `q` (string, default empty), `category` (string, optional), `domain` (string,
+optional), `type` (string, optional), `limit` (integer, 1 to 200, default 50), `offset` (integer,
+>= 0, default 0). Search `q` matches IPN, MPN, normalised MPN, manufacturer, description and
+package. `domain` filters by domain code and `type` by type code. `package` and `sort` are UI-only
+and are not accepted here.
 
 Response:
 
@@ -108,13 +112,18 @@ Engineer. JSON body:
   "description": "RES 10K OHM 1% 1/16W 0402",
   "category": "resistor",
   "notes": null,
-  "design_status": "active"
+  "design_status": "active",
+  "domain_code": "ELEC",
+  "type_code": "PRT"
 }
 ```
 
-`mpn` and `manufacturer` are required. `design_status` is one of `active`, `nrnd`, `obsolete`,
-`do-not-use` (default `active`). Returns `201` with the created part. Errors: `409`
-`{"ipn": "SK-00042"}` on a duplicate MPN and manufacturer; `422` on an invalid body.
+`mpn` and `manufacturer` are required. `domain_code` and `type_code` are optional and default to
+the configured pair (`SHELFMARK_DEFAULT_DOMAIN_CODE` / `SHELFMARK_DEFAULT_TYPE_CODE`); each is
+trimmed and upper-cased, and a malformed code returns `422`. `design_status` is one of `active`,
+`nrnd`, `obsolete`, `do-not-use` (default `active`). Returns `201` with the created part. Errors:
+`409` `{"ipn": "ELEC-PRT-000042"}` on a duplicate MPN and manufacturer or an exhausted pair;
+`422` on an invalid body or code.
 
 ### `GET /api/parts/{ipn}`
 
@@ -136,6 +145,20 @@ Engineer. Partial update. Accepted fields are `mpn`, `manufacturer`, `descriptio
 `notes`, `design_status`, `package`, `value`. The IPN itself is immutable. `mpn`, `manufacturer`
 and `design_status`, when present, may not be `null`. Returns the updated part. Errors: `404`,
 `409` `{"ipn": "..."}` on a duplicate, `422` on an unknown or invalid field.
+
+## IPN codes
+
+### `GET /api/ipn/codes`
+
+Requires `viewer`. Returns the suggested vocabulary and every domain/type pair in use with its
+part count and last allocated sequence:
+
+```json
+{
+  "suggested": { "domains": ["MECH", "ELEC", "SFTW", "MFG", "DOC"], "types": ["PRT", "ASM", "FIX", "TOOL", "MAT", "FSTN", "PROC"] },
+  "in_use": [ { "domain_code": "ELEC", "type_code": "PRT", "parts": 42, "last_value": 42 } ]
+}
+```
 
 ## Stock
 
@@ -198,7 +221,7 @@ Returns distinct locations with the number of parts stocked at each:
 Engineer. JSON body:
 
 ```json
-{ "ipn": "SK-00042", "from_location": "Drawer A", "to_location": "Bin 12", "quantity": 5 }
+{ "ipn": "ELEC-PRT-000042", "from_location": "Drawer A", "to_location": "Bin 12", "quantity": 5 }
 ```
 
 Moves a quantity between two locations of one part. Returns:
@@ -290,7 +313,7 @@ above). Errors: `404`.
 
 ### `POST /api/bom-lines/{line_id}/resolve`
 
-Engineer. JSON body `{"ipn": "SK-00042"}`. Attaches an existing part to a BOM line. Returns the
+Engineer. JSON body `{"ipn": "ELEC-PRT-000042"}`. Attaches an existing part to a BOM line. Returns the
 updated line. Errors: `404` (no such line, or no part with that IPN).
 
 ### `POST /api/revisions/{revision_id}/resolve-unmatched`
@@ -332,7 +355,7 @@ committed build. Errors: `404` (no such build), `409` when the build is not `pla
 when a line cannot be covered. The shortage `409` body is illustrative:
 
 ```json
-{ "detail": "SK-00021 0402 10k: need 120, have 87 - 33 short" }
+{ "detail": "ELEC-PRT-000021 0402 10k: need 120, have 87 - 33 short" }
 ```
 
 ### `POST /api/builds/{build_id}/abandon`
@@ -377,7 +400,7 @@ Viewer. Returns the assembly, its revision history and the current revision's li
 
 ```json
 {
-  "ipn": "SK-00042",
+  "ipn": "ELEC-PRT-000042",
   "current_revision": { "revision": "object" },
   "revisions": [ { "revision": "object" } ]
 }
@@ -397,8 +420,8 @@ Engineer. JSON body:
   "label": "B",
   "note": "second pass",
   "lines": [
-    { "component_ipn": "SK-00010", "quantity": 2, "refdes": "R1,R2" },
-    { "component_ipn": "SK-00011", "quantity": 1 }
+    { "component_ipn": "ELEC-PRT-000010", "quantity": 2, "refdes": "R1,R2" },
+    { "component_ipn": "ELEC-PRT-000011", "quantity": 1 }
   ]
 }
 ```
@@ -419,8 +442,8 @@ leaf):
 ```json
 {
   "leaves": [
-    { "ipn": "SK-00010", "mpn": "RC0402FR-0710KL", "quantity": 7 },
-    { "ipn": "SK-00011", "mpn": "GRM155R71C104KA88D", "quantity": 3 }
+    { "ipn": "ELEC-PRT-000010", "mpn": "RC0402FR-0710KL", "quantity": 7 },
+    { "ipn": "ELEC-PRT-000011", "mpn": "GRM155R71C104KA88D", "quantity": 3 }
   ]
 }
 ```
@@ -432,7 +455,7 @@ when the nesting exceeds 16 levels.
 
 Engineer. JSON body `{"quantity": 10, "location": "Finished Bin", "note": "repair run"}`.
 Consumes the direct components and produces the assembly as a `receive` move in one transaction,
-whose note reads `built: assembly SK-00042 rev B, 10 units` (plus the given note). Returns:
+whose note reads `built: assembly ELEC-PRT-000042 rev B, 10 units` (plus the given note). Returns:
 
 ```json
 {
@@ -440,7 +463,7 @@ whose note reads `built: assembly SK-00042 rev B, 10 units` (plus the given note
     { "kind": "consume", "part_id": 10, "location": "Bin A", "quantity": 20 },
     { "kind": "receive", "part_id": 42, "location": "Finished Bin", "quantity": 10 }
   ],
-  "produced": { "ipn": "SK-00042", "quantity": 10, "location": "Finished Bin" },
+  "produced": { "ipn": "ELEC-PRT-000042", "quantity": 10, "location": "Finished Bin" },
   "obsolete_assembly": false
 }
 ```
@@ -448,7 +471,7 @@ whose note reads `built: assembly SK-00042 rev B, 10 units` (plus the given note
 `obsolete_assembly` is `true` when the assembly's `design_status` is `obsolete` or `do-not-use`;
 the build still succeeds and its production move carries the flag. Errors: `404` (unknown part),
 `422` (quantity < 1 or empty location), `409`
-`{"code": "shortage", "message": "SK-00010: need 20, have 5 - 15 short"}` when a component
+`{"code": "shortage", "message": "ELEC-PRT-000010: need 20, have 5 - 15 short"}` when a component
 cannot be covered. Obsolescence is never an error.
 
 ## API keys
@@ -540,7 +563,7 @@ a part is created from the label, using `manufacturer` (required in that case). 
 ```
 
 Errors: `422` (file or manufacturer missing, bad quantity, or a stock error), `409` when creating
-a part hits a duplicate (`{"message": "...", "ipn": "SK-..."}`).
+a part hits a duplicate (`{"message": "...", "ipn": "ELEC-PRT-..."}`).
 
 ## Offers and prices
 
@@ -640,12 +663,12 @@ Query parameter `direction` (`out` default, or `in`). Returns:
     {
       "id": 1,
       "part_id": 42,
-      "part_ipn": "SK-00042",
+      "part_ipn": "ELEC-PRT-000042",
       "part_mpn": "RC0402FR-0710KL",
       "part_package": "0402",
       "part_on_hand": 120,
       "substitute_part_id": 51,
-      "substitute_ipn": "SK-00051",
+      "substitute_ipn": "ELEC-PRT-000051",
       "substitute_mpn": "AC0402FR-0710KL",
       "substitute_package": "0402",
       "substitute_on_hand": 200,
@@ -663,7 +686,7 @@ Query parameter `direction` (`out` default, or `in`). Returns:
 
 ### `POST /api/parts/{ipn}/substitutes`
 
-Engineer. JSON body `{"substitute": "SK-00051", "fit": "equivalent", "note": "..."}`.
+Engineer. JSON body `{"substitute": "ELEC-PRT-000051", "fit": "equivalent", "note": "..."}`.
 `substitute` may be an IPN or an MPN. `fit` is one of `exact`, `equivalent`, `form-fit`,
 `function`; `form-fit` requires a non-empty `note`. Returns `201` with the link. Errors: `404`
 (unknown substitute part), `422` (self-link, invalid fit, or missing note for `form-fit`), `409`

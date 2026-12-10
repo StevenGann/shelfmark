@@ -152,7 +152,7 @@ def test_a_part_is_created_and_edited_through_the_forms(browser):
     )
     assert created.status_code == 303
     ipn = created.headers["location"].rsplit("/", 1)[-1]
-    assert ipn.startswith("SK-")
+    assert ipn.startswith("ELEC-PRT-")
 
     edited = client.post(
         f"/parts/{ipn}",
@@ -658,7 +658,7 @@ def test_a_person_can_change_their_own_password(browser):
 
 def test_pages_that_do_not_exist_are_404_and_unknown_ipns_too(browser):
     client = browser("admin")
-    assert client.get("/parts/SK-99999").status_code == 404
+    assert client.get("/parts/ELEC-PRT-999999").status_code == 404
     assert client.get("/projects/424242").status_code == 404
     assert client.get("/revisions/424242").status_code == 404
     assert client.get("/builds/424242").status_code == 404

@@ -4,7 +4,7 @@ Used to populate a test instance from real design data. It writes through the
 same repository layer as the API, so the MPN normalisation and IPN allocation
 rules apply exactly as they do for a part created by hand.
 
-    python -m app.seed --format kicad  < symkin_sensor_BOM_final.csv
+    python -m app.seed --format kicad  < sensor_BOM_final.csv
     python -m app.seed --format digikey < digikey_order.csv
 
 Idempotent: a part whose normalised MPN and manufacturer already exist is
