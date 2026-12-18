@@ -6,16 +6,21 @@ inside it.
 
 ## What to carry
 
-`shelfmark-windows-demo.zip` (95 MB) — the app, the database and every asset. Unzip it anywhere; it
-contains:
+`shelfmark-windows-demo.zip` (4.4 MB) — the app, the database and the parts photos. Unzip it
+anywhere; it contains:
 
 - `start-shelfmark.bat` — one double-click, no install, no admin
-- `demo.zip` — the database and assets from the real sk-sensor project
+- `demo-2026-12-18.zip` — the database and assets from the real sk-sensor project
 - `shelfmark-0.1.0-py3-none-any.whl` — the application itself
 - `README.txt` — the same instructions, in the folder
 
 It lives on Akasha at `/mnt/Media-Storage/Application-Storage/shelfmark-demo/`, reachable from the
 workstation over SMB, or copy it with `scp`.
+
+Built 2026-12-18 from shelfmark `2a87f26` (M9), which is why part numbers read `ELEC-PRT-000001`
+rather than the old `SK-00001`. Datasheets are most of a full export's size, so this bundle keeps
+the parts photos and the one datasheet the walkthrough opens (the ADS127L14IRSHT on
+`ELEC-PRT-000025`).
 
 ## First run, at home, with the internet
 
@@ -42,7 +47,7 @@ stops the app. No network is used or needed while demoing.
 - **Setup failed halfway** — delete the `.venv` folder and double-click again; the demo data is
   untouched.
 - **Start over from clean data** — close the window and delete the `data` folder. The next start
-  reloads `demo.zip`, which is never modified.
+  reloads `demo-2026-12-18.zip`, which is never modified.
 
 ## Showing it to another device
 
@@ -58,15 +63,15 @@ The same bundle runs in a container if Docker is available:
 
 ```bash
 docker run -d --name shelfmark-demo -p 8080:8080 -v shelfmark-demo:/data -v "$PWD":/bundle:ro \
-  ghcr.io/stevengann/shelfmark:sha-0cfcd79
-docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-11-30.zip
+  ghcr.io/stevengann/shelfmark:sha-2a87f266325a8d051f0f70fb75a00a43002cbe93
+docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-12-18.zip
 ```
 
 Or from a plain Python install on Linux or macOS:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install shelfmark-0.1.0-py3-none-any.whl
-SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-11-30.zip
+SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-12-18.zip
 SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/uvicorn app.main:app --port 8080
 ```
 
@@ -76,8 +81,10 @@ SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/uvicorn ap
 single container, one SQLite file, no cloud, nothing leaves the machine.
 
 **2. The catalogue** (2 min). Parts. 87 parts, each with an internal part number, an MPN, a package,
-a photo and a datasheet where one exists. Filter by `0402`. Open SK-00001, show the prices card, the
-stock card and the links. Mention the MPN normalisation: the same part entered four ways is one part.
+a photo and a datasheet where one exists. Filter by `0402`. Open ELEC-PRT-000001, show the prices
+card, the stock card and the links. Mention the MPN normalisation: the same part entered four ways
+is one part. The number is `DOMAIN-TYPE-NNNNNN` since M9 — `shelfmark ipn codes` (or
+`GET /api/ipn/codes`) lists the pairs in use and the last sequence allocated for each.
 
 **3. A real board** (3 min). Projects → `sk-sensor` → `rev B`. 54 lines, 325 placements, two
 revisions, a diff between them. Point at the PACKAGE column and the match column: matched lines name
@@ -93,9 +100,10 @@ nothing.
 moved), and a scanned label receipt if you have a photo. Show that consuming for a build is one
 transaction: a shortage aborts the whole commit rather than half-drawing it.
 
-Then close the loop: in Stock, receive 31 of SK-00001 into Bin 12, go back to `rev B`, and watch that
-line's shortage disappear. Nothing about the demo data is staged — those are the two bins that exist —
-so this is the honest version of "the shortfall is a to-do list, and it updates as stock lands."
+Then close the loop: in Stock, receive 31 of ELEC-PRT-000001 into Bin 12, go back to `rev B`, and
+watch that line's shortage disappear. Nothing about the demo data is staged — those are the two bins
+that exist — so this is the honest version of "the shortfall is a to-do list, and it updates as
+stock lands."
 
 
 **6. It is yours** (1 min). Account → the app is one container and one file. `shelfmark export`
@@ -110,8 +118,8 @@ no bag to hand; the decoder works on a clean photo of the label, not on the bag'
 
 ## Reset between rehearsals
 
-Close the console window and delete the `data` folder. The next start reloads `demo.zip`, which is
-never modified.
+Close the console window and delete the `data` folder. The next start reloads
+`demo-2026-12-18.zip`, which is never modified.
 
 ## Do not show
 
