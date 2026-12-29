@@ -15,6 +15,7 @@ import sqlite3
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 
+from ..packages import normalise_package
 from . import boms as boms_repo
 from . import stock as stock_repo
 from . import substitutes as subs_repo
@@ -136,6 +137,11 @@ def _row_to_build_line(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
         "mpn": mpn,
         "manufacturer": manufacturer,
         "package": package,
+        # The page prints this field, not ``package``: a build line names its
+        # part's package when matched and the BOM line's when it is not, and
+        # the panel showed "—" on every row until both shapes were normalised
+        # the same way the revision page does (boms._row_to_line).
+        "display_package": normalise_package(package or "") or None,
         "value": value,
         "required": int(row["required"]),
         "consumed": int(row["consumed"]),

@@ -590,3 +590,23 @@ def test_a_multi_board_job_names_the_board_once(client):
     # other. The build count lives in Shelfmark; the panel lives in OpenPnP.
     assert len(list(locations)) == 1
     assert list(locations)[0].get("board-file") == "sk-sensor-rev-A.board.xml"
+
+
+def test_plan_line_carries_the_package_the_page_prints(client):
+    """The build page reads line.display_package; without it the column is all dashes."""
+    client.post("/api/parts", json={"mpn": "RC0402FR-0710KL", "manufacturer": "Yageo"})
+    project = _project(client)
+    imported = _import(
+        client,
+        project["id"],
+        "rev A",
+        _csv(
+            ["Reference", "Qty", "Footprint", "MPN", "Manufacturer"],
+            [["R1", "1", "0402 (1005 Metric)", "RC0402FR-0710KL", "Yageo"]],
+        ),
+    )
+    revision_id = imported.json()["revision_id"]
+    build = _plan(client, project["id"], revision_id, boards=2).json()
+
+    (line,) = build["lines"]
+    assert line["display_package"] == "0402"
