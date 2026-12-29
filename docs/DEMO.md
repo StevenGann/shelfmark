@@ -6,11 +6,11 @@ inside it.
 
 ## What to carry
 
-`shelfmark-windows-demo-2026-12-29.zip` (4.4 MB, also copied to `shelfmark-windows-demo.zip`) — the
+`shelfmark-windows-demo-2026-12-29b.zip` (4.4 MB, also copied to `shelfmark-windows-demo.zip`) — the
 app, the database and the parts photos. Unzip it anywhere; it contains:
 
 - `start-shelfmark.bat` — one double-click, no install, no admin
-- `demo-2026-12-29.zip` — the database and assets of the sk-sensor project, plus the supply
+- `demo-2026-12-29b.zip` — the database and assets of the sk-sensor project, plus the supply
   inventory
 - `shelfmark-0.1.0-py3-none-any.whl` — the application itself
 - `README.txt` — the same instructions, in the folder
@@ -18,7 +18,7 @@ app, the database and the parts photos. Unzip it anywhere; it contains:
 It lives on Akasha at `/mnt/Media-Storage/Application-Storage/shelfmark-demo/`, reachable from the
 workstation over SMB, or copy it with `scp`.
 
-Built 2026-12-29 from shelfmark `df67fe9` (M9 plus the build-page package fix), which is why part
+Built 2026-12-29 from shelfmark `32a87d2` (M9, the build-page package fix, merchant links), which is why part
 numbers read `ELEC-PRT-000001` rather than the old `SK-00001`. Datasheets are most of a full
 export's size, so this bundle keeps the parts photos and the one datasheet the walkthrough opens
 (the ADS127L14IRSHT on `ELEC-PRT-000025`).
@@ -26,6 +26,10 @@ export's size, so this bundle keeps the parts photos and the one datasheet the w
 Two worlds live in one catalogue: the 87 parts of the sk-sensor project (`ELEC-PRT-…`) and 114
 supply items (`SUPP-PAPR-…`, `SUPP-OFFC-…` and five more sequences), the second added from the
 paper re-order checklist. 201 parts altogether.
+
+Every supply line now carries a shopping link: 169 URLs over the 114 items, from Amazon,
+Walmart, Vitacost, Meijer, Staples, Menards, Costco, Brother and a few grocers; 55 lines have two.
+They sit under the part picture. The electronics parts have none yet.
 
 ## First run, at home, with the internet
 
@@ -52,7 +56,7 @@ stops the app. No network is used or needed while demoing.
 - **Setup failed halfway** — delete the `.venv` folder and double-click again; the demo data is
   untouched.
 - **Start over from clean data** — close the window and delete the `data` folder. The next start
-  reloads `demo-2026-12-29.zip`, which is never modified.
+  reloads `demo-2026-12-29b.zip`, which is never modified.
 
 ## Showing it to another device
 
@@ -69,14 +73,14 @@ The same bundle runs in a container if Docker is available:
 ```bash
 docker run -d --name shelfmark-demo -p 8080:8080 -v shelfmark-demo:/data -v "$PWD":/bundle:ro \
   ghcr.io/stevengann/shelfmark:sha-2a87f266325a8d051f0f70fb75a00a43002cbe93
-docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-12-29.zip
+docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-12-29b.zip
 ```
 
 Or from a plain Python install on Linux or macOS:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install shelfmark-0.1.0-py3-none-any.whl
-SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-12-29.zip
+SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-12-29b.zip
 SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/uvicorn app.main:app --port 8080
 ```
 
@@ -112,7 +116,8 @@ that exist — so this is the honest version of "the shortfall is a to-do list, 
 stock lands."
 
 
-**6. The same app for office supplies** (3 min). The second project, `Office Supply Inventory`, is a
+**6. The same app for office supplies** (3 min). Open a supply part first to show the shopping
+links under its picture — the list is a re-order list, so the link is where the money goes. Then The second project, `Office Supply Inventory`, is a
 re-order checklist: 114 lines, one per thing kept on site, each with a par quantity and a location
 (bathroom, break room, fridge, cleaning closet, office cabinet). Open it and the categories do the
 talking — paper, cleaning, drinks, snacks, office. Plan a build for it and the shortfall is the
@@ -136,7 +141,7 @@ no bag to hand; the decoder works on a clean photo of the label, not on the bag'
 ## Reset between rehearsals
 
 Close the console window and delete the `data` folder. The next start reloads
-`demo-2026-12-29.zip`, which is never modified.
+`demo-2026-12-29b.zip`, which is never modified.
 
 ## Do not show
 
