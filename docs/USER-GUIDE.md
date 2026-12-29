@@ -144,6 +144,9 @@ Choose **New part** (top of the list or the sticky button), or visit `/parts/new
   you save and cannot be edited.
 - **MPN** (`mpn`) and **Manufacturer** (`manufacturer`) are required.
 - **Description**, **Category**, **Notes** are optional.
+- **Merchant URLs** accepts one product link per line, including Amazon and other online stores.
+  Use full HTTP or HTTPS addresses. Links appear under the part image. To remove a link, delete
+  its line in **Edit** and save.
 - **Design status** (`design_status`) is one of `active`, `nrnd`, `obsolete`, `do-not-use`.
 
 Submit with **Create part**. You land on the part's page, which shows its IPN and a chip naming its
@@ -434,7 +437,8 @@ the stock is real and the boards are wanted.
 
 An assembly is an ordinary part that also has a parts list: the bare board is a part, the
 components are parts, and the finished board is a part too. To turn a part into an assembly, open
-its page and use **Add a parts list**: give the list a label (such as `A` or `B`) and list each
+its page and choose **Add a parts list** in **Edit**. The **Assembly** section appears when you
+start a list and stays visible once you save it. Give the list a label (such as `A` or `B`) and list each
 component with its IPN, how many one assembly needs, and optional reference designators like
 `R1,R2`.
 

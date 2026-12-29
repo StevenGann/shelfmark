@@ -100,3 +100,65 @@ def test_failed_datasheet_page_links_to_the_source(user_client):
     assert page.status_code == 200
     assert "Datasheet" in page.text
     assert "we-online.com" in page.text
+
+
+def test_first_assembly_is_opt_in_until_saved(user_client):
+    path = "/parts/ELEC-PRT-000001"
+    page = user_client.post(
+        "/parts/new", data={"mpn": "Kit", "manufacturer": "Acme"}, follow_redirects=True
+    )
+    assert 'id="assembly"' not in page.text
+    assert f'href="{path}?new_assembly=1#assembly"' in page.text
+    assert "Add parts list" in user_client.get(path + "?new_assembly=1").text
+
+    line = {"label": "A", "component_ipn": "ELEC-PRT-000002", "quantity": "2", "refdes": ""}
+    error = user_client.post(path + "/assembly", data=line)
+    assert error.status_code == 400
+    assert "No part with IPN" in error.text
+    assert "Add parts list" in error.text
+
+    user_client.post("/parts/new", data={"mpn": "Bolt", "manufacturer": "Acme"})
+    saved = user_client.post(path + "/assembly", data=line, follow_redirects=True)
+    assert 'id="assembly"' in saved.text
+    assert "Revision A" in saved.text
+    assert "ELEC-PRT-000002" in saved.text
+
+
+def test_merchant_urls_on_create_edit_and_clear(user_client):
+    from app import db
+    from app.repo import catalog
+
+    fields = {"mpn": "Bolt", "manufacturer": "Acme"}
+    first = "https://www.amazon.com/dp/ABC"
+    second = "https://shop.example/product?size=3&units=mm"
+    page = user_client.post(
+        "/parts/new",
+        data={**fields, "merchant_urls": f" {first} \r\n\n{second}\n{first}"},
+        follow_redirects=True,
+    )
+    assert page.text.count(f'href="{first}"') == 1
+    assert 'href="https://shop.example/product?size=3&amp;units=mm"' in page.text
+    assert f"{first}\nhttps://shop.example" in page.text
+
+    conn = db.connect()
+    try:
+        part_id = conn.execute("SELECT id FROM part WHERE mpn = 'Bolt'").fetchone()["id"]
+        catalog.add_part_link(
+            conn,
+            part_id,
+            kind="distributor",
+            label="Supplier",
+            url="https://supplier.example/bolt",
+            source="template",
+        )
+    finally:
+        conn.close()
+
+    path = "/parts/ELEC-PRT-000001"
+    for urls in (first, ""):
+        updated = user_client.post(
+            path, data={**fields, "merchant_urls": urls}, follow_redirects=True
+        )
+        assert "shop.example/product?size=3" not in updated.text
+        assert (first in updated.text) == bool(urls)
+        assert 'href="https://supplier.example/bolt"' in updated.text

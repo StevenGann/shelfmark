@@ -587,7 +587,10 @@ def part_detail(ipn: str, request: Request, conn: Conn):
     return _render(
         request,
         "detail.html",
-        _part_detail_context(conn, part, _quantity_from(request)),
+        {
+            **_part_detail_context(conn, part, _quantity_from(request)),
+            "new_assembly": request.query_params.get("new_assembly") == "1",
+        },
     )
 
 
@@ -1823,6 +1826,9 @@ def _create_or_update(
     if design_status not in DESIGN_STATUSES:
         return None, "Invalid design status."
 
+    url_fields = (
+        {"merchant_urls": values["merchant_urls"].splitlines()} if "merchant_urls" in values else {}
+    )
     try:
         if ipn is None:
             part: dict | None = repo.create_part(
@@ -1832,6 +1838,7 @@ def _create_or_update(
                 description=description,
                 category=category,
                 notes=notes,
+                **url_fields,
                 design_status=design_status,
                 domain_code=(values.get("domain_code") or None),
                 type_code=(values.get("type_code") or None),
@@ -1845,6 +1852,7 @@ def _create_or_update(
                 description=description,
                 category=category,
                 notes=notes,
+                **url_fields,
                 design_status=design_status,
             )
     except DuplicatePartError as e:

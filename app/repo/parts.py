@@ -8,8 +8,11 @@ the same IPN.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime
+
+from pydantic import AnyHttpUrl, ValidationError
 
 from ..config import settings
 from ..ipn import MAX_SEQ, SUGGESTED_DOMAINS, SUGGESTED_TYPES, format_ipn, validate_code
@@ -29,10 +32,13 @@ _ALLOWED_UPDATE_FIELDS = {
     "value",
 }
 
-_PART_SELECT = (
-    "SELECT p.*, m.name AS manufacturer, m.website AS manufacturer_website "
-    "FROM part p JOIN manufacturer m ON m.id = p.manufacturer_id"
+_PART_COLUMNS = (
+    "SELECT p.*, m.name AS manufacturer, m.website AS manufacturer_website, "
+    "(SELECT json_group_array(url) FROM (SELECT url FROM part_link "
+    "WHERE part_id = p.id AND kind = 'distributor' AND source = 'merchant' ORDER BY id)) "
+    "AS merchant_urls"
 )
+_PART_SELECT = f"{_PART_COLUMNS} FROM part p JOIN manufacturer m ON m.id = p.manufacturer_id"
 
 
 def _row_to_part(row: sqlite3.Row) -> dict:
@@ -54,6 +60,7 @@ def _row_to_part(row: sqlite3.Row) -> dict:
         "commodity_class_id": row["commodity_class_id"],
         "design_status": row["design_status"],
         "notes": row["notes"],
+        "merchant_urls": json.loads(row["merchant_urls"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -80,6 +87,44 @@ def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _merchant_links(urls: object) -> dict[str, str]:
+    """Validate before writing and keep the first occurrence of each URL."""
+    if not isinstance(urls, list):
+        raise ValueError("Merchant URLs must be a list.")
+    links = {}
+    for index, raw in enumerate(urls, 1):
+        url = raw.strip() if isinstance(raw, str) else ""
+        if not url and isinstance(raw, str):
+            continue
+        error = f"Merchant URL {index} must be a valid http:// or https:// address."
+        if not url.lower().startswith(("http://", "https://")) or any(
+            ch.isspace() or ch == "\\" or ord(ch) < 32 for ch in url
+        ):
+            raise ValueError(error)
+        try:
+            parsed = AnyHttpUrl(url)
+        except ValidationError as exc:
+            raise ValueError(error) from exc
+        if not parsed.host or parsed.username or parsed.password:
+            raise ValueError(error)
+        links[url] = parsed.host
+    return links
+
+
+def _replace_merchant_links(conn: sqlite3.Connection, part_id: int, links: dict[str, str]) -> None:
+    """Run inside the part write transaction, leaving supplier links intact."""
+    conn.execute(
+        "DELETE FROM part_link WHERE part_id = ? AND kind = 'distributor' AND source = 'merchant'",
+        (part_id,),
+    )
+    conn.executemany(
+        "INSERT INTO part_link (part_id, kind, label, url, source) "
+        "VALUES (?, 'distributor', ?, ?, 'merchant') "
+        "ON CONFLICT (part_id, kind, url) DO NOTHING",
+        [(part_id, host, url) for url, host in links.items()],
+    )
+
+
 def create_part(
     conn: sqlite3.Connection,
     *,
@@ -91,7 +136,9 @@ def create_part(
     design_status: str = "active",
     domain_code: str | None = None,
     type_code: str | None = None,
+    merchant_urls: list[str] | None = None,
 ) -> dict:
+    links = _merchant_links(merchant_urls or [])
     mpn_norm = normalise_mpn(mpn)
     if design_status not in DESIGN_STATUSES:
         raise ValueError(f"invalid design_status: {design_status}")
@@ -141,7 +188,7 @@ def create_part(
             "UPDATE ipn_counter SET last_value = ? WHERE domain_code = ? AND type_code = ?",
             (next_value, domain, type_c),
         )
-        conn.execute(
+        insert = conn.execute(
             """
             INSERT INTO part (
                 ipn, mpn, mpn_norm, manufacturer_id, description, category,
@@ -164,6 +211,9 @@ def create_part(
                 now,
             ),
         )
+        if links:
+            assert insert.lastrowid is not None
+            _replace_merchant_links(conn, insert.lastrowid, links)
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -228,7 +278,7 @@ def list_parts(
     ).fetchone()
     order = "COALESCE(s.on_hand, 0) ASC, p.ipn ASC" if sort == "onhand" else "p.ipn ASC"
     rows = conn.execute(
-        f"SELECT p.*, m.name AS manufacturer, m.website AS manufacturer_website, "
+        f"{_PART_COLUMNS}, "
         f"COALESCE(s.on_hand, 0) AS on_hand "
         f"FROM part p JOIN manufacturer m ON m.id = p.manufacturer_id "
         f"LEFT JOIN (SELECT part_id, SUM(quantity) AS on_hand FROM stock_item "
@@ -249,6 +299,7 @@ def update_part(conn: sqlite3.Connection, ipn: str, **fields: object) -> dict | 
     if current is None:
         return None
 
+    links = _merchant_links(fields.pop("merchant_urls")) if "merchant_urls" in fields else None
     unknown = set(fields) - _ALLOWED_UPDATE_FIELDS
     if unknown:
         raise ValueError(f"unknown fields: {sorted(unknown)}")
@@ -299,14 +350,16 @@ def update_part(conn: sqlite3.Connection, ipn: str, **fields: object) -> dict | 
         if name in fields:
             setters.append(f"{name} = ?")
             values.append(fields[name])
-    if not setters:
+    if not setters and links is None:
         return current
 
     setters.append("updated_at = ?")
     values.append(_utc_now())
     values.append(ipn)
-    conn.execute(f"UPDATE part SET {', '.join(setters)} WHERE ipn = ?", values)
-    conn.commit()
+    with conn:
+        conn.execute(f"UPDATE part SET {', '.join(setters)} WHERE ipn = ?", values)
+        if links is not None and list(links) != current["merchant_urls"]:
+            _replace_merchant_links(conn, current["id"], links)
     return get_part(conn, ipn)
 
 

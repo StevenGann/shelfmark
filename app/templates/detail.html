@@ -44,7 +44,7 @@
       <span class="link muted">No datasheet</span>
       {% endif %}
       {% for link in distributor_links %}
-      <a class="link" href="{{ link.url }}" rel="noopener">{{ link.label }}</a>
+      <a class="link" href="{{ link.url }}" rel="noopener noreferrer" title="{{ link.url }}">{{ link.label }}</a>
       {% endfor %}
     </div>
   </div>
@@ -266,6 +266,7 @@
     </datalist>
   </section>
 
+  {% if assembly or new_assembly or assembly_error %}
   <section class="card" id="assembly">
     <div class="card-head">
       <h2>Assembly</h2>
@@ -329,9 +330,10 @@
       </table>
     </details>
     {% endif %}
+    {% endif %}
 
-    <details class="offer-add">
-      <summary>Add a new revision (append-only)</summary>
+    <details class="offer-add"{% if not assembly or assembly_error %} open{% endif %}>
+      <summary>{% if assembly %}Add a new revision (append-only){% else %}Add a parts list{% endif %}</summary>
       <form method="post" action="/parts/{{ part.ipn }}/assembly" class="offer-form">
         <label>Label
           <input name="label" placeholder="A, B, …" required>
@@ -349,36 +351,11 @@
           </div>
           {% endfor %}
         </fieldset>
-        <button type="submit" class="primary">Add revision</button>
+        <button type="submit" class="primary">{% if assembly %}Add revision{% else %}Add parts list{% endif %}</button>
       </form>
     </details>
-
-    {% else %}
-    <p class="muted" style="margin:0 0 0.75rem">This part is not an assembly yet. Add a parts list to make it one.</p>
-    <details class="offer-add" open>
-      <summary>Add a parts list</summary>
-      <form method="post" action="/parts/{{ part.ipn }}/assembly" class="offer-form">
-        <label>Label
-          <input name="label" placeholder="A, B, …" required>
-        </label>
-        <label>Note
-          <input name="note" placeholder="Optional">
-        </label>
-        <fieldset class="break-rows">
-          <legend>Components</legend>
-          {% for i in range(4) %}
-          <div class="break-row">
-            <input type="text" name="component_ipn" placeholder="Component IPN">
-            <input type="number" name="quantity" min="1" inputmode="numeric" placeholder="qty">
-            <input type="text" name="refdes" placeholder="R1,R2">
-          </div>
-          {% endfor %}
-        </fieldset>
-        <button type="submit" class="primary">Add parts list</button>
-      </form>
-    </details>
-    {% endif %}
   </section>
+  {% endif %}
 
   <section class="card" id="substitutes">
     <div class="card-head">
@@ -522,6 +499,9 @@
   <section class="card" id="edit">
     <div class="card-head">
       <h2>Edit</h2>
+      {% if not assembly and not new_assembly and not assembly_error and (not current_user or current_user.role != 'viewer') %}
+      <a class="button ghost" href="/parts/{{ part.ipn }}?new_assembly=1#assembly">Add a parts list</a>
+      {% endif %}
     </div>
     <form method="post" action="/parts/{{ part.ipn }}" class="part-form">
       <label>MPN
@@ -538,6 +518,9 @@
       </label>
       <label>Notes
         <textarea name="notes" rows="3">{{ form.get('notes', part.notes or '') }}</textarea>
+      </label>
+      <label>Merchant URLs (one per line)
+        <textarea name="merchant_urls" rows="3" placeholder="https://shop.example/product">{{ form.get('merchant_urls', part.merchant_urls|join('\n')) }}</textarea>
       </label>
       <label>Design status
         <select name="design_status">

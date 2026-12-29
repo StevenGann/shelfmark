@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from . import auth
 from .deps import Conn
@@ -31,6 +31,7 @@ class PartCreate(BaseModel):
     design_status: DesignStatus = "active"
     domain_code: str | None = None
     type_code: str | None = None
+    merchant_urls: list[str] = Field(default_factory=list)
 
 
 class PartUpdate(BaseModel):
@@ -40,8 +41,9 @@ class PartUpdate(BaseModel):
     category: str | None = None
     notes: str | None = None
     design_status: DesignStatus | None = None
+    merchant_urls: list[str] | None = None
 
-    @field_validator("mpn", "manufacturer", "design_status")
+    @field_validator("mpn", "manufacturer", "design_status", "merchant_urls")
     @classmethod
     def _reject_none(cls, value: object) -> object:
         if value is None:
@@ -84,6 +86,7 @@ def create_part(
             description=body.description,
             category=body.category,
             notes=body.notes,
+            merchant_urls=body.merchant_urls,
             design_status=body.design_status,
             domain_code=body.domain_code,
             type_code=body.type_code,

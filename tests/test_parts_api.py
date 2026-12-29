@@ -148,3 +148,18 @@ def test_search_and_category_filter(client):
 
     ics = client.get("/api/parts", params={"category": "IC"}).json()
     assert ics["total"] == 2
+
+
+def test_merchant_urls_are_validated_and_updated_atomically(client):
+    urls = ["https://store.example/2", "http://shop.example/1"]
+    part = _create(client, merchant_urls=urls)
+    assert part["merchant_urls"] == urls
+    path = f"/api/parts/{part['ipn']}"
+    assert client.patch(path, json={"notes": "keep"}).json()["merchant_urls"] == urls
+    for bad in ("javascript:alert(1)", "/relative", "https://", "https://bad host"):
+        response = client.patch(path, json={"merchant_urls": [urls[0], bad], "notes": "discard"})
+        assert response.status_code == 422
+    saved = client.get(path).json()
+    assert saved["notes"] == "keep"
+    assert saved["merchant_urls"] == urls
+    assert client.patch(path, json={"merchant_urls": []}).json()["merchant_urls"] == []

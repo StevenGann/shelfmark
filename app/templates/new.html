@@ -41,6 +41,9 @@
     <label>Notes
       <textarea name="notes" rows="3">{{ form.get('notes', '') }}</textarea>
     </label>
+    <label>Merchant URLs (one per line)
+      <textarea name="merchant_urls" rows="3" placeholder="https://shop.example/product">{{ form.get('merchant_urls', '') }}</textarea>
+    </label>
     <label>Design status
       <select name="design_status">
         {% for s in statuses %}

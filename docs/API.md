@@ -112,6 +112,7 @@ Engineer. JSON body:
   "description": "RES 10K OHM 1% 1/16W 0402",
   "category": "resistor",
   "notes": null,
+  "merchant_urls": ["https://shop.example/RC0402FR-0710KL"],
   "design_status": "active",
   "domain_code": "ELEC",
   "type_code": "PRT"
@@ -124,6 +125,10 @@ trimmed and upper-cased, and a malformed code returns `422`. `design_status` is 
 `nrnd`, `obsolete`, `do-not-use` (default `active`). Returns `201` with the created part. Errors:
 `409` `{"ipn": "ELEC-PRT-000042"}` on a duplicate MPN and manufacturer or an exhausted pair;
 `422` on an invalid body or code.
+
+On create or update, `merchant_urls` accepts an optional array of HTTP or HTTPS product links.
+Duplicate URLs appear once. On update, omit the field to keep the links or send `[]` to clear them.
+Supplier links are preserved.
 
 ### `GET /api/parts/{ipn}`
 
@@ -142,7 +147,7 @@ Errors: `404`.
 ### `PATCH /api/parts/{ipn}`
 
 Engineer. Partial update. Accepted fields are `mpn`, `manufacturer`, `description`, `category`,
-`notes`, `design_status`, `package`, `value`. The IPN itself is immutable. `mpn`, `manufacturer`
+`notes`, `merchant_urls`, `design_status`, `package`, `value`. The IPN itself is immutable. `mpn`, `manufacturer`
 and `design_status`, when present, may not be `null`. Returns the updated part. Errors: `404`,
 `409` `{"ipn": "..."}` on a duplicate, `422` on an unknown or invalid field.
 
