@@ -6,21 +6,26 @@ inside it.
 
 ## What to carry
 
-`shelfmark-windows-demo.zip` (4.4 MB) — the app, the database and the parts photos. Unzip it
-anywhere; it contains:
+`shelfmark-windows-demo-2026-12-29.zip` (4.4 MB, also copied to `shelfmark-windows-demo.zip`) — the
+app, the database and the parts photos. Unzip it anywhere; it contains:
 
 - `start-shelfmark.bat` — one double-click, no install, no admin
-- `demo-2026-12-18.zip` — the database and assets from the real sk-sensor project
+- `demo-2026-12-29.zip` — the database and assets of the sk-sensor project, plus the supply
+  inventory
 - `shelfmark-0.1.0-py3-none-any.whl` — the application itself
 - `README.txt` — the same instructions, in the folder
 
 It lives on Akasha at `/mnt/Media-Storage/Application-Storage/shelfmark-demo/`, reachable from the
 workstation over SMB, or copy it with `scp`.
 
-Built 2026-12-18 from shelfmark `2a87f26` (M9), which is why part numbers read `ELEC-PRT-000001`
-rather than the old `SK-00001`. Datasheets are most of a full export's size, so this bundle keeps
-the parts photos and the one datasheet the walkthrough opens (the ADS127L14IRSHT on
-`ELEC-PRT-000025`).
+Built 2026-12-29 from shelfmark `df67fe9` (M9 plus the build-page package fix), which is why part
+numbers read `ELEC-PRT-000001` rather than the old `SK-00001`. Datasheets are most of a full
+export's size, so this bundle keeps the parts photos and the one datasheet the walkthrough opens
+(the ADS127L14IRSHT on `ELEC-PRT-000025`).
+
+Two worlds live in one catalogue: the 87 parts of the sk-sensor project (`ELEC-PRT-…`) and 114
+supply items (`SUPP-PAPR-…`, `SUPP-OFFC-…` and five more sequences), the second added from the
+paper re-order checklist. 201 parts altogether.
 
 ## First run, at home, with the internet
 
@@ -47,7 +52,7 @@ stops the app. No network is used or needed while demoing.
 - **Setup failed halfway** — delete the `.venv` folder and double-click again; the demo data is
   untouched.
 - **Start over from clean data** — close the window and delete the `data` folder. The next start
-  reloads `demo-2026-12-18.zip`, which is never modified.
+  reloads `demo-2026-12-29.zip`, which is never modified.
 
 ## Showing it to another device
 
@@ -64,14 +69,14 @@ The same bundle runs in a container if Docker is available:
 ```bash
 docker run -d --name shelfmark-demo -p 8080:8080 -v shelfmark-demo:/data -v "$PWD":/bundle:ro \
   ghcr.io/stevengann/shelfmark:sha-2a87f266325a8d051f0f70fb75a00a43002cbe93
-docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-12-18.zip
+docker exec shelfmark-demo shelfmark restore /bundle/demo-2026-12-29.zip
 ```
 
 Or from a plain Python install on Linux or macOS:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install shelfmark-0.1.0-py3-none-any.whl
-SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-12-18.zip
+SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/shelfmark restore demo-2026-12-29.zip
 SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/uvicorn app.main:app --port 8080
 ```
 
@@ -80,7 +85,8 @@ SHELFMARK_DATA_DIR=./data SHELFMARK_ASSET_DIR=./data/assets .venv/bin/uvicorn ap
 **1. Claim the instance** (30s). Create the admin account on the setup screen. One sentence: it is a
 single container, one SQLite file, no cloud, nothing leaves the machine.
 
-**2. The catalogue** (2 min). Parts. 87 parts, each with an internal part number, an MPN, a package,
+**2. The catalogue** (2 min). Parts. 201 parts — 87 electronics and 114 supplies — each with an
+internal part number, an MPN, a package,
 a photo and a datasheet where one exists. Filter by `0402`. Open ELEC-PRT-000001, show the prices
 card, the stock card and the links. Mention the MPN normalisation: the same part entered four ways
 is one part. The number is `DOMAIN-TYPE-NNNNNN` since M9 — `shelfmark ipn codes` (or
@@ -106,7 +112,18 @@ that exist — so this is the honest version of "the shortfall is a to-do list, 
 stock lands."
 
 
-**6. It is yours** (1 min). Account → the app is one container and one file. `shelfmark export`
+**6. The same app for office supplies** (3 min). The second project, `Office Supply Inventory`, is a
+re-order checklist: 114 lines, one per thing kept on site, each with a par quantity and a location
+(bathroom, break room, fridge, cleaning closet, office cabinet). Open it and the categories do the
+talking — paper, cleaning, drinks, snacks, office. Plan a build for it and the shortfall is the
+shopping list: 64 lines below par, 574 units short, each one with the location to go and check.
+
+Then show the loop closing: in Stock, receive a box of the item you just showed as short, and watch
+its line leave the shortfall. The par levels and counts are illustrative — the checklist carries no
+numbers — so this is the honest version of "the list is only as good as what you counted," and
+stock lands exactly like it did for the boards.
+
+**7. It is yours** (1 min). Account → the app is one container and one file. `shelfmark export`
 produced the very zip the demo started from; `restore` on a new machine brings it back. There is an
 admin-only HTTP equivalent, and a nightly job keeps a fortnight on the NAS.
 
@@ -119,7 +136,7 @@ no bag to hand; the decoder works on a clean photo of the label, not on the bag'
 ## Reset between rehearsals
 
 Close the console window and delete the `data` folder. The next start reloads
-`demo-2026-12-18.zip`, which is never modified.
+`demo-2026-12-29.zip`, which is never modified.
 
 ## Do not show
 
